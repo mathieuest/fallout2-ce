@@ -263,7 +263,7 @@ int showMainOptionsMenu()
         width,
         height,
         _colorTable[10570],
-        WINDOW_MODAL | WINDOW_DONT_MOVE_TOP);
+        WINDOW_MODAL | WINDOW_MOVE_ON_TOP);
     if (window == -1) {
         backgroundImage.unlock();
         buttonNormalImage.unlock();
