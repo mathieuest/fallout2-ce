@@ -409,7 +409,7 @@ void showScreenSettings()
         SCREEN_SETTINGS_WIDTH,
         SCREEN_SETTINGS_HEIGHT,
         _colorTable[10570],
-        WINDOW_MODAL | WINDOW_DONT_MOVE_TOP);
+        WINDOW_MODAL | WINDOW_MOVE_ON_TOP);
     if (window == -1) {
         backgroundImage.unlock();
         return;

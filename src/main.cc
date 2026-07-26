@@ -195,7 +195,7 @@ int falloutMain(int argc, char** argv)
             case MAIN_MENU_OPTIONS: {
                 mouseShowCursor();
                 int selectedOptionsMenu = showMainOptionsMenu();
-                if (selectedOptionsMenu != 0) {
+                if (selectedOptionsMenu == 1) {
                     mainMenuWindowHide(true);
                 }
                 switch (selectedOptionsMenu) {
