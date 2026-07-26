@@ -159,15 +159,24 @@ static void screenSettingsDraw(int window, unsigned char* background, const Scre
     const int disabledColor = _colorTable[31744] | 0x02000000;
     unsigned char* buffer = windowGetBuffer(window);
 
-    drawMetalBackground(window, SCREEN_SETTINGS_WIDTH, SCREEN_SETTINGS_HEIGHT, background);
-    windowDrawBorder(window);
-    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 14, 46, 354, 431);
-    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 365, 46, 625, 431);
-    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 46, 136, 196, 371);
-    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 89, 393, 176, 421);
-    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 211, 393, 298, 421);
-    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 385, 444, 487, 472);
-    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 506, 444, 610, 472);
+    if (background != nullptr) {
+        blitBufferToBuffer(background,
+            SCREEN_SETTINGS_WIDTH,
+            SCREEN_SETTINGS_HEIGHT,
+            SCREEN_SETTINGS_WIDTH,
+            buffer,
+            SCREEN_SETTINGS_WIDTH);
+    } else {
+        drawMetalBackground(window, SCREEN_SETTINGS_WIDTH, SCREEN_SETTINGS_HEIGHT, nullptr);
+        windowDrawBorder(window);
+        drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 14, 46, 354, 431);
+        drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 365, 46, 625, 431);
+        drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 46, 136, 196, 371);
+        drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 89, 393, 176, 421);
+        drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 211, 393, 298, 421);
+        drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 385, 444, 487, 472);
+        drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 506, 444, 610, 472);
+    }
 
     fontSetCurrent(103);
     windowDrawText(window, french ? "OPTIONS VIDEO" : "VIDEO OPTIONS", 300, 91, 12, titleColor);
@@ -245,87 +254,117 @@ static bool screenSettingsSave(const ScreenResolution& resolution, bool windowed
 
 int showMainOptionsMenu()
 {
-    FrmImage backgroundImage;
-    int backgroundFid = buildFid(OBJ_TYPE_INTERFACE, 240, 0, 0, 0);
-    unsigned char* background = backgroundImage.lock(backgroundFid)
-        ? backgroundImage.getData()
-        : nullptr;
+    Art* background = artLoad("art\\intrface\\hr_options_bg.frm");
+    Art* buttonNormal = artLoad("art\\intrface\\hr_options_up.frm");
+    Art* buttonPressed = artLoad("art\\intrface\\hr_options_dn.frm");
+    if (background == nullptr || buttonNormal == nullptr || buttonPressed == nullptr) {
+        internal_free(background);
+        internal_free(buttonNormal);
+        internal_free(buttonPressed);
+        return 0;
+    }
 
-    FrmImage buttonNormalImage;
-    FrmImage buttonPressedImage;
-    buttonNormalImage.lock(buildFid(OBJ_TYPE_INTERFACE, 299, 0, 0, 0));
-    buttonPressedImage.lock(buildFid(OBJ_TYPE_INTERFACE, 300, 0, 0, 0));
+    int width = artGetWidth(background, 0, 0);
+    int height = artGetHeight(background, 0, 0);
+    int buttonWidth = artGetWidth(buttonNormal, 0, 0);
+    int buttonHeight = artGetHeight(buttonNormal, 0, 0);
+    int buttonSize = buttonWidth * buttonHeight;
+    unsigned char* buttonImages[4];
+    for (int index = 0; index < 4; index++) {
+        buttonImages[index] = (unsigned char*)internal_malloc(buttonSize);
+        if (buttonImages[index] == nullptr) {
+            while (--index >= 0) {
+                internal_free(buttonImages[index]);
+            }
+            internal_free(background);
+            internal_free(buttonNormal);
+            internal_free(buttonPressed);
+            return 0;
+        }
+        memcpy(buttonImages[index],
+            artGetFrameData(index % 2 == 0 ? buttonNormal : buttonPressed, 0, 0),
+            buttonSize);
+    }
 
-    constexpr int width = 330;
-    constexpr int height = 128;
     int window = windowCreate((screenGetWidth() - 640) / 2 + 225,
         (screenGetHeight() - 480) / 2 + 135,
         width,
         height,
-        _colorTable[10570],
+        _colorTable[0],
         WINDOW_MODAL | WINDOW_MOVE_ON_TOP);
     if (window == -1) {
-        backgroundImage.unlock();
-        buttonNormalImage.unlock();
-        buttonPressedImage.unlock();
+        for (int index = 0; index < 4; index++) {
+            internal_free(buttonImages[index]);
+        }
+        internal_free(background);
+        internal_free(buttonNormal);
+        internal_free(buttonPressed);
         return 0;
     }
 
-    drawMetalBackground(window, width, height, background);
-    windowDrawBorder(window);
-    unsigned char* buffer = windowGetBuffer(window);
-    drawMetalPanel(buffer, width, 7, 7, 322, 58);
-    drawMetalPanel(buffer, width, 7, 68, 322, 120);
+    blitBufferToBuffer(artGetFrameData(background, 0, 0),
+        width,
+        height,
+        width,
+        windowGetBuffer(window),
+        width);
 
     int oldFont = fontGetCurrent();
-    const int titleColor = _colorTable[18979] | 0x02000000;
-    fontSetCurrent(104);
-    windowDrawText(window,
-        settings.system.language == FRENCH ? "PREFERENCES" : "PREFERENCES",
-        250,
-        63,
-        21,
-        titleColor);
-    windowDrawText(window,
+    fontSetCurrent(103);
+    const char* labels[2] = {
+        "PREFERENCES",
         settings.system.language == FRENCH ? "PREFERENCES VIDEO" : "VIDEO PREFERENCES",
-        250,
-        63,
-        83,
-        titleColor);
+    };
+    for (int index = 0; index < 2; index++) {
+        int textX = (buttonWidth - fontGetStringWidth(labels[index])) / 2;
+        if (textX < 0) {
+            textX = 0;
+        }
+        int textY = (buttonHeight - fontGetLineHeight()) / 2;
+        fontDrawText(buttonImages[index * 2] + textY * buttonWidth + textX,
+            labels[index],
+            buttonWidth,
+            buttonWidth,
+            _colorTable[18979]);
+        fontDrawText(buttonImages[index * 2 + 1] + textY * buttonWidth + textX,
+            labels[index],
+            buttonWidth,
+            buttonWidth,
+            _colorTable[14723]);
+    }
 
+    int buttonX = (width - buttonWidth) / 2;
     int preferenceButton = buttonCreate(window,
-        20,
-        20,
-        26,
-        26,
+        buttonX,
+        17,
+        buttonWidth,
+        buttonHeight,
         -1,
         -1,
         -1,
         700,
-        buttonNormalImage.getData(),
-        buttonPressedImage.getData(),
+        buttonImages[0],
+        buttonImages[1],
         nullptr,
         BUTTON_FLAG_TRANSPARENT);
     int videoButton = buttonCreate(window,
-        20,
-        81,
-        26,
-        26,
+        buttonX,
+        69,
+        buttonWidth,
+        buttonHeight,
         -1,
         -1,
         -1,
         701,
-        buttonNormalImage.getData(),
-        buttonPressedImage.getData(),
+        buttonImages[2],
+        buttonImages[3],
         nullptr,
         BUTTON_FLAG_TRANSPARENT);
-    buttonCreate(window, 52, 8, 270, 50, -1, -1, -1, 700, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
-    buttonCreate(window, 52, 69, 270, 51, -1, -1, -1, 701, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     if (preferenceButton != -1) {
-        buttonSetCallbacks(preferenceButton, _gsound_red_butt_press, _gsound_red_butt_release);
+        buttonSetCallbacks(preferenceButton, _gsound_lrg_butt_press, _gsound_lrg_butt_release);
     }
     if (videoButton != -1) {
-        buttonSetCallbacks(videoButton, _gsound_red_butt_press, _gsound_red_butt_release);
+        buttonSetCallbacks(videoButton, _gsound_lrg_butt_press, _gsound_lrg_butt_release);
     }
     windowRefresh(window);
 
@@ -346,9 +385,12 @@ int showMainOptionsMenu()
 
     fontSetCurrent(oldFont);
     windowDestroy(window);
-    backgroundImage.unlock();
-    buttonNormalImage.unlock();
-    buttonPressedImage.unlock();
+    for (int index = 0; index < 4; index++) {
+        internal_free(buttonImages[index]);
+    }
+    internal_free(background);
+    internal_free(buttonNormal);
+    internal_free(buttonPressed);
 
     return result > 0 ? result : 0;
 }
@@ -398,10 +440,9 @@ void showScreenSettings()
         scale2x = false;
     }
 
-    FrmImage backgroundImage;
-    int backgroundFid = buildFid(OBJ_TYPE_INTERFACE, 240, 0, 0, 0);
-    unsigned char* background = backgroundImage.lock(backgroundFid)
-        ? backgroundImage.getData()
+    Art* backgroundImage = artLoad("art\\intrface\\hr_scrn_bg.frm");
+    unsigned char* background = backgroundImage != nullptr
+        ? artGetFrameData(backgroundImage, 0, 0)
         : nullptr;
 
     int window = windowCreate((screenGetWidth() - SCREEN_SETTINGS_WIDTH) / 2,
@@ -411,7 +452,7 @@ void showScreenSettings()
         _colorTable[10570],
         WINDOW_MODAL | WINDOW_MOVE_ON_TOP);
     if (window == -1) {
-        backgroundImage.unlock();
+        internal_free(backgroundImage);
         return;
     }
 
@@ -491,7 +532,7 @@ void showScreenSettings()
 
     fontSetCurrent(oldFont);
     windowDestroy(window);
-    backgroundImage.unlock();
+    internal_free(backgroundImage);
 }
 
 // 0x48FC50
