@@ -53,7 +53,6 @@ typedef enum OptionsWindowFrm {
 
 static int optionsWindowInit();
 static int optionsWindowFree();
-static void showScreenSettings();
 static void _ShadeScreen(bool a1);
 
 static const ScreenResolution gScreenResolutions[] = {
@@ -226,7 +225,7 @@ static bool screenSettingsSave(const ScreenResolution& resolution, bool windowed
     return success;
 }
 
-static void showScreenSettings()
+void showScreenSettings()
 {
 #ifndef NDEBUG
     assert(screenSettingsSupportsScale2x({ 1280, 960 }));
@@ -357,7 +356,6 @@ static void showScreenSettings()
 
     fontSetCurrent(oldFont);
     windowDestroy(window);
-    windowRefresh(gOptionsWindow);
 }
 
 // 0x48FC50
@@ -414,6 +412,7 @@ int showOptions()
             case KEY_LOWERCASE_V:
             case 505:
                 showScreenSettings();
+                windowRefresh(gOptionsWindow);
                 break;
             case KEY_PLUS:
             case KEY_EQUAL:

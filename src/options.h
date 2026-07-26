@@ -4,6 +4,7 @@
 namespace fallout {
 
 int showOptions();
+void showScreenSettings();
 int showPause(bool a1);
 int _init_options_menu();
 
