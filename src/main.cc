@@ -192,10 +192,13 @@ int falloutMain(int argc, char** argv)
                 mainMenuWindowHide(true);
                 gameMoviePlay(MOVIE_INTRO, GAME_MOVIE_PAUSE_MUSIC);
                 break;
-            case MAIN_MENU_OPTIONS:
-                mainMenuWindowHide(true);
+            case MAIN_MENU_OPTIONS: {
                 mouseShowCursor();
-                switch (showMainOptionsMenu()) {
+                int selectedOptionsMenu = showMainOptionsMenu();
+                if (selectedOptionsMenu != 0) {
+                    mainMenuWindowHide(true);
+                }
+                switch (selectedOptionsMenu) {
                 case 1:
                     doPreferences(true);
                     break;
@@ -205,6 +208,7 @@ int falloutMain(int argc, char** argv)
                 }
                 mouseHideCursor();
                 break;
+            }
             case MAIN_MENU_CREDITS:
                 mainMenuWindowHide(true);
                 creditsOpen("credits.txt", -1, false);

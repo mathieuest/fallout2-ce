@@ -251,44 +251,82 @@ int showMainOptionsMenu()
         ? backgroundImage.getData()
         : nullptr;
 
-    constexpr int width = 360;
-    constexpr int height = 190;
-    int window = windowCreate((screenGetWidth() - width) / 2,
-        (screenGetHeight() - height) / 2,
+    FrmImage buttonNormalImage;
+    FrmImage buttonPressedImage;
+    buttonNormalImage.lock(buildFid(OBJ_TYPE_INTERFACE, 299, 0, 0, 0));
+    buttonPressedImage.lock(buildFid(OBJ_TYPE_INTERFACE, 300, 0, 0, 0));
+
+    constexpr int width = 330;
+    constexpr int height = 128;
+    int window = windowCreate((screenGetWidth() - 640) / 2 + 225,
+        (screenGetHeight() - 480) / 2 + 135,
         width,
         height,
         _colorTable[10570],
         WINDOW_MODAL | WINDOW_DONT_MOVE_TOP);
     if (window == -1) {
         backgroundImage.unlock();
+        buttonNormalImage.unlock();
+        buttonPressedImage.unlock();
         return 0;
     }
 
     drawMetalBackground(window, width, height, background);
     windowDrawBorder(window);
     unsigned char* buffer = windowGetBuffer(window);
-    drawMetalPanel(buffer, width, 24, 48, 335, 96);
-    drawMetalPanel(buffer, width, 24, 112, 335, 160);
+    drawMetalPanel(buffer, width, 7, 7, 322, 58);
+    drawMetalPanel(buffer, width, 7, 68, 322, 120);
 
     int oldFont = fontGetCurrent();
     const int titleColor = _colorTable[18979] | 0x02000000;
-    fontSetCurrent(103);
-    windowDrawText(window, "OPTIONS", 180, 140, 15, titleColor);
+    fontSetCurrent(104);
     windowDrawText(window,
         settings.system.language == FRENCH ? "PREFERENCES" : "PREFERENCES",
-        260,
-        67,
-        65,
+        250,
+        63,
+        21,
         titleColor);
     windowDrawText(window,
         settings.system.language == FRENCH ? "PREFERENCES VIDEO" : "VIDEO PREFERENCES",
-        280,
-        55,
-        129,
+        250,
+        63,
+        83,
         titleColor);
 
-    buttonCreate(window, 24, 48, 312, 49, -1, -1, -1, 700, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
-    buttonCreate(window, 24, 112, 312, 49, -1, -1, -1, 701, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    int preferenceButton = buttonCreate(window,
+        20,
+        20,
+        26,
+        26,
+        -1,
+        -1,
+        -1,
+        700,
+        buttonNormalImage.getData(),
+        buttonPressedImage.getData(),
+        nullptr,
+        BUTTON_FLAG_TRANSPARENT);
+    int videoButton = buttonCreate(window,
+        20,
+        81,
+        26,
+        26,
+        -1,
+        -1,
+        -1,
+        701,
+        buttonNormalImage.getData(),
+        buttonPressedImage.getData(),
+        nullptr,
+        BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 52, 8, 270, 50, -1, -1, -1, 700, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 52, 69, 270, 51, -1, -1, -1, 701, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    if (preferenceButton != -1) {
+        buttonSetCallbacks(preferenceButton, _gsound_red_butt_press, _gsound_red_butt_release);
+    }
+    if (videoButton != -1) {
+        buttonSetCallbacks(videoButton, _gsound_red_butt_press, _gsound_red_butt_release);
+    }
     windowRefresh(window);
 
     int result = 0;
@@ -309,6 +347,8 @@ int showMainOptionsMenu()
     fontSetCurrent(oldFont);
     windowDestroy(window);
     backgroundImage.unlock();
+    buttonNormalImage.unlock();
+    buttonPressedImage.unlock();
 
     return result > 0 ? result : 0;
 }
