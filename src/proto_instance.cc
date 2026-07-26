@@ -1631,6 +1631,7 @@ static int _check_door_state(Object* door, Object* obj2)
             door->flags &= ~OBJECT_OPEN_DOOR;
         }
 
+        tileFogInvalidateVisibility();
         _obj_rebuild_all_light();
         tileWindowRefresh();
 
@@ -1669,6 +1670,7 @@ static int _check_door_state(Object* door, Object* obj2)
             door->flags |= OBJECT_OPEN_DOOR;
         }
 
+        tileFogInvalidateVisibility();
         _obj_rebuild_all_light();
         tileWindowRefresh();
 

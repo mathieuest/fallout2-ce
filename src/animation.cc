@@ -1,5 +1,7 @@
 #include "animation.h"
 
+#include <algorithm>
+#include <cassert>
 #include <stdio.h>
 #include <string.h>
 
@@ -7,6 +9,7 @@
 #include "color.h"
 #include "combat.h"
 #include "combat_ai.h"
+#include "config.h"
 #include "critter.h"
 #include "debug.h"
 #include "display_monitor.h"
@@ -40,6 +43,7 @@ namespace fallout {
 #define ANIMATION_SEQUENCE_LIST_CAPACITY 32
 #define ANIMATION_DESCRIPTION_LIST_CAPACITY 55
 #define ANIMATION_SAD_LIST_CAPACITY 24
+#define PATHFINDER_NODE_LIST_CAPACITY 40000
 
 #define ANIMATION_SEQUENCE_FORCED 0x01
 
@@ -305,7 +309,7 @@ static bool _anim_in_bk = false;
 static AnimationSad gAnimationSads[ANIMATION_SAD_LIST_CAPACITY];
 
 // 0x542FD4
-static PathNode gClosedPathNodeList[2000];
+static PathNode gClosedPathNodeList[PATHFINDER_NODE_LIST_CAPACITY];
 
 // 0x54CC14
 static AnimationSequence gAnimationSequences[32];
@@ -314,15 +318,38 @@ static AnimationSequence gAnimationSequences[32];
 static unsigned char gPathfinderProcessedTiles[5000];
 
 // 0x562B9C
-static PathNode gOpenPathNodeList[2000];
+static PathNode gOpenPathNodeList[PATHFINDER_NODE_LIST_CAPACITY];
 
 // 0x56C7DC
 static int gAnimationDescriptionCurrentIndex;
+
+static int gPathfinderNodeLimit = 2000;
+
+static int pathfinderNodeLimitFromConfigValue(int value)
+{
+    return std::clamp(value, 1, 20) * 2000;
+}
 
 // anim_init
 // 0x413A20
 void animationInit()
 {
+#ifndef NDEBUG
+    assert(pathfinderNodeLimitFromConfigValue(0) == 2000);
+    assert(pathfinderNodeLimitFromConfigValue(20) == PATHFINDER_NODE_LIST_CAPACITY);
+    assert(pathfinderNodeLimitFromConfigValue(21) == PATHFINDER_NODE_LIST_CAPACITY);
+#endif
+
+    Config resolutionConfig;
+    if (configInit(&resolutionConfig)) {
+        int pathfinderNodeMultiplier = 1;
+        if (configRead(&resolutionConfig, "f2_res.ini", false)) {
+            configGetInt(&resolutionConfig, "MAPS", "NumPathNodes", &pathfinderNodeMultiplier);
+        }
+        gPathfinderNodeLimit = pathfinderNodeLimitFromConfigValue(pathfinderNodeMultiplier);
+        configFree(&resolutionConfig);
+    }
+
     gAnimationInInit = true;
     animationReset();
     gAnimationInInit = false;
@@ -1740,7 +1767,7 @@ int pathfinderFindPath(Object* object, int from, int to, unsigned char* rotation
     gOpenPathNodeList[0].estimate = _tile_idistance(from, to);
     gOpenPathNodeList[0].cost = 0;
 
-    for (int index = 1; index < 2000; index += 1) {
+    for (int index = 1; index < gPathfinderNodeLimit; index += 1) {
         gOpenPathNodeList[index].tile = -1;
     }
 
@@ -1788,7 +1815,7 @@ int pathfinderFindPath(Object* object, int from, int to, unsigned char* rotation
 
         closedPathNodeListLength += 1;
 
-        if (closedPathNodeListLength == 2000) {
+        if (closedPathNodeListLength == gPathfinderNodeLimit) {
             return 0;
         }
 
@@ -1809,7 +1836,7 @@ int pathfinderFindPath(Object* object, int from, int to, unsigned char* rotation
             }
 
             int v25 = 0;
-            for (; v25 < 2000; v25++) {
+            for (; v25 < gPathfinderNodeLimit; v25++) {
                 if (gOpenPathNodeList[v25].tile == -1) {
                     break;
                 }
@@ -1817,7 +1844,7 @@ int pathfinderFindPath(Object* object, int from, int to, unsigned char* rotation
 
             openPathNodeListLength += 1;
 
-            if (openPathNodeListLength == 2000) {
+            if (openPathNodeListLength == gPathfinderNodeLimit) {
                 return 0;
             }
 
@@ -2530,6 +2557,7 @@ static void _object_move(int index)
 {
     AnimationSad* sad = &(gAnimationSads[index]);
     Object* object = sad->obj;
+    int oldTile = object->tile;
 
     Rect dirtyRect;
     Rect tempRect;
@@ -2640,7 +2668,11 @@ static void _object_move(int index)
         }
     }
 
-    tileWindowRefreshRect(&dirtyRect, object->elevation);
+    if (object == gDude && object->tile != oldTile && tileFogOfWarIsEnabled()) {
+        tileWindowRefresh();
+    } else {
+        tileWindowRefreshRect(&dirtyRect, object->elevation);
+    }
     if (sad->field_20 == -1000) {
         _anim_set_continue(sad->animationSequenceIndex, 1);
     }
@@ -2651,6 +2683,7 @@ static void _object_straight_move(int index)
 {
     AnimationSad* sad = &(gAnimationSads[index]);
     Object* object = sad->obj;
+    int oldTile = object->tile;
 
     Rect dirtyRect;
     Rect tempRect;
@@ -2693,7 +2726,11 @@ static void _object_straight_move(int index)
             }
         }
 
-        tileWindowRefreshRect(&dirtyRect, sad->obj->elevation);
+        if (object == gDude && object->tile != oldTile && tileFogOfWarIsEnabled()) {
+            tileWindowRefresh();
+        } else {
+            tileWindowRefreshRect(&dirtyRect, sad->obj->elevation);
+        }
 
         if (sad->field_20 == -1000) {
             _anim_set_continue(sad->animationSequenceIndex, 1);

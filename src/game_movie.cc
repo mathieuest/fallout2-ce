@@ -1,9 +1,12 @@
 #include "game_movie.h"
 
+#include <algorithm>
+#include <cassert>
 #include <stdio.h>
 #include <string.h>
 
 #include "color.h"
+#include "config.h"
 #include "cycle.h"
 #include "debug.h"
 #include "game.h"
@@ -27,6 +30,19 @@ namespace fallout {
 #define GAME_MOVIE_WINDOW_HEIGHT 480
 
 static char* gameMovieBuildSubtitlesFilePath(char* movieFilePath);
+
+static void gameMovieGetWindowSize(int mode, int screenWidth, int screenHeight, int* width, int* height)
+{
+    *width = GAME_MOVIE_WINDOW_WIDTH;
+    *height = GAME_MOVIE_WINDOW_HEIGHT;
+    if (mode == 1) {
+        *width = std::min(screenWidth, screenHeight * 4 / 3);
+        *height = *width * 3 / 4;
+    } else if (mode == 2) {
+        *width = screenWidth;
+        *height = screenHeight;
+    }
+}
 
 // 0x50352A
 static const float flt_50352A = 0.032258064f;
@@ -139,6 +155,13 @@ int gameMoviesSave(File* stream)
 // 0x44E690
 int gameMoviePlay(int movie, int flags)
 {
+#ifndef NDEBUG
+    int testWidth;
+    int testHeight;
+    gameMovieGetWindowSize(1, 1920, 1080, &testWidth, &testHeight);
+    assert(testWidth == 1440 && testHeight == 1080);
+#endif
+
     gGameMovieIsPlaying = true;
 
     const char* movieFileName = gMovieFileNames[movie];
@@ -170,12 +193,25 @@ int gameMoviePlay(int movie, int flags)
         gGameMovieFaded = true;
     }
 
-    int gameMovieWindowX = (screenGetWidth() - GAME_MOVIE_WINDOW_WIDTH) / 2;
-    int gameMovieWindowY = (screenGetHeight() - GAME_MOVIE_WINDOW_HEIGHT) / 2;
+    int movieSize = 0;
+    Config resolutionConfig;
+    if (configInit(&resolutionConfig)) {
+        if (configRead(&resolutionConfig, "f2_res.ini", false)) {
+            configGetInt(&resolutionConfig, "MOVIES", "MOVIE_SIZE", &movieSize);
+        }
+        configFree(&resolutionConfig);
+    }
+
+    int gameMovieWindowWidth = GAME_MOVIE_WINDOW_WIDTH;
+    int gameMovieWindowHeight = GAME_MOVIE_WINDOW_HEIGHT;
+    gameMovieGetWindowSize(movieSize, screenGetWidth(), screenGetHeight(), &gameMovieWindowWidth, &gameMovieWindowHeight);
+
+    int gameMovieWindowX = (screenGetWidth() - gameMovieWindowWidth) / 2;
+    int gameMovieWindowY = (screenGetHeight() - gameMovieWindowHeight) / 2;
     int win = windowCreate(gameMovieWindowX,
         gameMovieWindowY,
-        GAME_MOVIE_WINDOW_WIDTH,
-        GAME_MOVIE_WINDOW_HEIGHT,
+        gameMovieWindowWidth,
+        gameMovieWindowHeight,
         0,
         WINDOW_MODAL);
     if (win == -1) {
@@ -192,13 +228,13 @@ int gameMoviePlay(int movie, int flags)
     windowRefresh(win);
 
     bool subtitlesEnabled = settings.preferences.subtitles;
-    int v1 = 4;
+    int v1 = movieSize == 0 ? 4 : 0;
     if (subtitlesEnabled) {
         char* subtitlesFilePath = gameMovieBuildSubtitlesFilePath(movieFilePath);
 
         int subtitlesFileSize;
         if (dbGetFileSize(subtitlesFilePath, &subtitlesFileSize) == 0) {
-            v1 = 12;
+            v1 |= 8;
         } else {
             subtitlesEnabled = false;
         }

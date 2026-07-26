@@ -82,6 +82,7 @@ static int gameTakeScreenshot(int width, int height, unsigned char* buffer, unsi
 static void gameFreeGlobalVars();
 static void showHelp();
 static int gameDbInit();
+static void gameDbLoadModOrder();
 static void showSplash();
 
 // 0x501C9C
@@ -1377,11 +1378,52 @@ static int gameDbInit()
         }
     }
 
-    if (compat_access("f2_res.dat", 0) == 0) {
+    gameDbLoadModOrder();
+
+    if (compat_access("mods/f2_res.dat", 0) == 0) {
+        dbOpen("mods/f2_res.dat", 0, nullptr, 1);
+    } else if (compat_access("f2_res.dat", 0) == 0) {
         dbOpen("f2_res.dat", 0, nullptr, 1);
     }
 
     return 0;
+}
+
+static void gameDbLoadModOrder()
+{
+    FILE* stream = fopen("mods/mods_order.txt", "rt");
+    if (stream == nullptr) {
+        return;
+    }
+
+    char entry[COMPAT_MAX_PATH];
+    while (fgets(entry, sizeof(entry), stream) != nullptr) {
+        entry[strcspn(entry, "\r\n")] = '\0';
+
+        char* start = entry;
+        while (*start == ' ' || *start == '\t') {
+            start++;
+        }
+
+        char* end = start + strlen(start);
+        while (end > start && (end[-1] == ' ' || end[-1] == '\t')) {
+            *--end = '\0';
+        }
+
+        if (*start == '\0' || *start == ';' || *start == '#'
+            || *start == '/' || *start == '\\'
+            || strchr(start, ':') != nullptr || strstr(start, "..") != nullptr) {
+            continue;
+        }
+
+        char path[COMPAT_MAX_PATH];
+        int length = snprintf(path, sizeof(path), "mods/%s", start);
+        if (length > 0 && length < static_cast<int>(sizeof(path)) && compat_access(path, 0) == 0) {
+            dbOpen(path, 0, nullptr, 1);
+        }
+    }
+
+    fclose(stream);
 }
 
 // 0x444384

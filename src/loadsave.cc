@@ -341,6 +341,7 @@ void _InitLoadSave()
     _patches = settings.system.master_patches_path.c_str();
 
     MapDirErase("MAPS\\", "SAV");
+    tileFogLoad();
     MapDirErase(PROTO_DIR_NAME "\\" CRITTERS_DIR_NAME "\\", PROTO_FILE_EXT);
     MapDirErase(PROTO_DIR_NAME "\\" ITEMS_DIR_NAME "\\", PROTO_FILE_EXT);
 
@@ -354,6 +355,7 @@ void _InitLoadSave()
 void _ResetLoadSave()
 {
     MapDirErase("MAPS\\", "SAV");
+    tileFogLoad();
     MapDirErase(PROTO_DIR_NAME "\\" CRITTERS_DIR_NAME "\\", PROTO_FILE_EXT);
     MapDirErase(PROTO_DIR_NAME "\\" ITEMS_DIR_NAME "\\", PROTO_FILE_EXT);
 }
@@ -2441,6 +2443,9 @@ static int _GameMap2Slot(File* stream)
     if (_map_save_in_game(false) == -1) {
         return -1;
     }
+    if (!tileFogSave()) {
+        return -1;
+    }
 
     for (int index = 1; index < gPartyMemberDescriptionsLength; index += 1) {
         int pid = gPartyMemberPids[index];
@@ -2614,6 +2619,10 @@ static int _SlotMap2Game(File* stream)
             debugPrint("LOADSAVE: returning 7\n");
             return -1;
         }
+    }
+
+    if (!tileFogLoad()) {
+        return -1;
     }
 
     const char* automapFileName = _strmfe(_str1, "AUTOMAP.DB", "SAV");

@@ -16,7 +16,7 @@
 
 namespace fallout {
 
-static bool createRenderer(int width, int height);
+static bool createRenderer(int width, int height, int colourBits);
 static void destroyRenderer();
 
 // screen rect
@@ -33,6 +33,7 @@ SDL_Surface* gSdlSurface = nullptr;
 SDL_Renderer* gSdlRenderer = nullptr;
 SDL_Texture* gSdlTexture = nullptr;
 SDL_Surface* gSdlTextureSurface = nullptr;
+static int gOutputColourBits = 32;
 
 // TODO: Remove once migration to update-render cycle is completed.
 FpsLimiter sharedFpsLimiter;
@@ -103,6 +104,8 @@ int _GNW95_init_mode_ex(int width, int height, int bpp)
 {
     bool fullscreen = true;
     int scale = 1;
+    int colourBits = 32;
+    int refreshRate = 0;
 
     Config resolutionConfig;
     if (configInit(&resolutionConfig)) {
@@ -138,11 +141,13 @@ int _GNW95_init_mode_ex(int width, int height, int bpp)
             configGetInt(&resolutionConfig, "IFACE", "IFACE_BAR_WIDTH", &gInterfaceBarWidth);
             configGetInt(&resolutionConfig, "IFACE", "IFACE_BAR_SIDE_ART", &gInterfaceSidePanelsImageId);
             configGetBool(&resolutionConfig, "IFACE", "IFACE_BAR_SIDES_ORI", &gInterfaceSidePanelsExtendFromScreenEdge);
+            configGetInt(&resolutionConfig, "MAIN", "COLOUR_BITS", &colourBits);
+            configGetInt(&resolutionConfig, "MAIN", "REFRESH_RATE", &refreshRate);
         }
         configFree(&resolutionConfig);
     }
 
-    if (_GNW95_init_window(width, height, fullscreen, scale) == -1) {
+    if (_GNW95_init_window(width, height, fullscreen, scale, colourBits, refreshRate) == -1) {
         return -1;
     }
 
@@ -170,7 +175,7 @@ int _init_vesa_mode(int width, int height)
 }
 
 // 0x4CAEDC
-int _GNW95_init_window(int width, int height, bool fullscreen, int scale)
+int _GNW95_init_window(int width, int height, bool fullscreen, int scale, int colourBits, int refreshRate)
 {
     if (gSdlWindow == nullptr) {
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl");
@@ -186,7 +191,20 @@ int _GNW95_init_window(int width, int height, bool fullscreen, int scale)
             return -1;
         }
 
-        if (!createRenderer(width, height)) {
+        if (fullscreen && refreshRate > 0) {
+            SDL_DisplayMode requested = {};
+            requested.w = width * scale;
+            requested.h = height * scale;
+            requested.refresh_rate = refreshRate;
+            SDL_DisplayMode closest;
+            int displayIndex = SDL_GetWindowDisplayIndex(gSdlWindow);
+            if (displayIndex >= 0 && SDL_GetClosestDisplayMode(displayIndex, &requested, &closest) != nullptr) {
+                SDL_SetWindowDisplayMode(gSdlWindow, &closest);
+            }
+        }
+
+        gOutputColourBits = colourBits;
+        if (!createRenderer(width, height, gOutputColourBits)) {
             destroyRenderer();
 
             SDL_DestroyWindow(gSdlWindow);
@@ -354,7 +372,7 @@ int screenGetVisibleHeight()
     return screenGetHeight() - windowBottomMargin;
 }
 
-static bool createRenderer(int width, int height)
+static bool createRenderer(int width, int height, int colourBits)
 {
     gSdlRenderer = SDL_CreateRenderer(gSdlWindow, -1, 0);
     if (gSdlRenderer == nullptr) {
@@ -365,7 +383,15 @@ static bool createRenderer(int width, int height)
         return false;
     }
 
-    gSdlTexture = SDL_CreateTexture(gSdlRenderer, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING, width, height);
+    Uint32 textureFormat = colourBits == 8
+        ? SDL_PIXELFORMAT_RGB332
+        : colourBits == 16
+        ? SDL_PIXELFORMAT_RGB565
+        : SDL_PIXELFORMAT_RGB888;
+    gSdlTexture = SDL_CreateTexture(gSdlRenderer, textureFormat, SDL_TEXTUREACCESS_STREAMING, width, height);
+    if (gSdlTexture == nullptr && textureFormat != SDL_PIXELFORMAT_RGB888) {
+        gSdlTexture = SDL_CreateTexture(gSdlRenderer, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING, width, height);
+    }
     if (gSdlTexture == nullptr) {
         return false;
     }
@@ -404,7 +430,7 @@ static void destroyRenderer()
 void handleWindowSizeChanged()
 {
     destroyRenderer();
-    createRenderer(screenGetWidth(), screenGetHeight());
+    createRenderer(screenGetWidth(), screenGetHeight(), gOutputColourBits);
 }
 
 void renderPresent()
