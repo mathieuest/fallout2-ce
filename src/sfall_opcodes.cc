@@ -108,6 +108,52 @@ static void opGetPcBonusStat(Program* program)
     programStackPushInteger(program, value);
 }
 
+// set_critter_base_stat
+static void opSetCritterBaseStat(Program* program)
+{
+    int value = programStackPopInteger(program);
+    int stat = programStackPopInteger(program);
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+
+    if (critter != nullptr && PID_TYPE(critter->pid) == OBJ_TYPE_CRITTER) {
+        critterSetBaseStat(critter, stat, value);
+    }
+}
+
+// set_critter_extra_stat
+static void opSetCritterBonusStat(Program* program)
+{
+    int value = programStackPopInteger(program);
+    int stat = programStackPopInteger(program);
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+
+    if (critter != nullptr && PID_TYPE(critter->pid) == OBJ_TYPE_CRITTER) {
+        critterSetBonusStat(critter, stat, value);
+    }
+}
+
+// get_critter_base_stat
+static void opGetCritterBaseStat(Program* program)
+{
+    int stat = programStackPopInteger(program);
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+    int value = critter != nullptr && PID_TYPE(critter->pid) == OBJ_TYPE_CRITTER
+        ? critterGetBaseStat(critter, stat)
+        : 0;
+    programStackPushInteger(program, value);
+}
+
+// get_critter_extra_stat
+static void opGetCritterBonusStat(Program* program)
+{
+    int stat = programStackPopInteger(program);
+    Object* critter = static_cast<Object*>(programStackPopPointer(program));
+    int value = critter != nullptr && PID_TYPE(critter->pid) == OBJ_TYPE_CRITTER
+        ? critterGetBonusStat(critter, stat)
+        : 0;
+    programStackPushInteger(program, value);
+}
+
 // tap_key
 static void op_tap_key(Program* program)
 {
@@ -1044,6 +1090,10 @@ void sfallOpcodesInit()
     interpreterRegisterOpcode(0x815B, opSetPcBonusStat);
     interpreterRegisterOpcode(0x815C, op_get_pc_base_stat);
     interpreterRegisterOpcode(0x815D, opGetPcBonusStat);
+    interpreterRegisterOpcode(0x815E, opSetCritterBaseStat);
+    interpreterRegisterOpcode(0x815F, opSetCritterBonusStat);
+    interpreterRegisterOpcode(0x8160, opGetCritterBaseStat);
+    interpreterRegisterOpcode(0x8161, opGetCritterBonusStat);
     interpreterRegisterOpcode(0x8162, op_tap_key);
     interpreterRegisterOpcode(0x8163, op_get_year);
     interpreterRegisterOpcode(0x8164, op_game_loaded);
