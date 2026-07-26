@@ -6,10 +6,13 @@
 
 #include <algorithm>
 #include <stack>
+#include <vector>
 
+#include "animation.h"
 #include "art.h"
 #include "color.h"
 #include "config.h"
+#include "db.h"
 #include "debug.h"
 #include "draw.h"
 #include "game_mouse.h"
@@ -65,10 +68,17 @@ static void _draw_grid(int tile, int elevation, Rect* rect);
 static void tileRenderFloor(int fid, int x, int y, Rect* rect);
 static int _tile_make_line(int currentCenterTile, int newCenterTile, int* tiles, int tilesCapacity);
 static void tileApplyFogOfWar(Rect* rect, int elevation);
+static void tileFogUpdateVisibility();
+static Object* tileFogBlockingAt(Object* exclude, int tile, int elevation);
 
-static int tileFogDistance(int dx, int dy)
+static bool tileFogGetBit(const unsigned char* bits, int tile)
 {
-    return std::max(abs(dx), abs(dy)) + std::min(abs(dx), abs(dy)) / 2;
+    return (bits[tile / 8] & (1 << (tile & 7))) != 0;
+}
+
+static void tileFogSetBit(unsigned char* bits, int tile)
+{
+    bits[tile / 8] |= 1 << (tile & 7);
 }
 
 // 0x50E7C7
@@ -86,6 +96,17 @@ static bool gTileScrollLimitingEnabled = true;
 static bool gTileIgnorePlayerScrollLimits = false;
 static bool gTileFogOfWarEnabled = false;
 static int gTileFogLightLevel = 0;
+
+typedef struct TileFogMapState {
+    int map;
+    unsigned char explored[ELEVATION_COUNT][HEX_GRID_SIZE / 8];
+} TileFogMapState;
+
+static std::vector<TileFogMapState> gTileFogMapStates;
+static unsigned char gTileFogVisible[HEX_GRID_SIZE / 8];
+static int gTileFogVisibilityMap = -1;
+static int gTileFogVisibilityElevation = -1;
+static int gTileFogVisibilityTile = -1;
 
 // 0x51D95C
 static bool gTileRoofIsVisible = true;
@@ -300,8 +321,10 @@ int gCenterTile;
 int tileInit(TileData** a1, int squareGridWidth, int squareGridHeight, int hexGridWidth, int hexGridHeight, unsigned char* buf, int windowWidth, int windowHeight, int windowPitch, TileWindowRefreshProc* windowRefreshProc)
 {
 #ifndef NDEBUG
-    assert(tileFogDistance(0, 0) == 0);
-    assert(tileFogDistance(30, 40) == 55);
+    unsigned char fogTest[2] = {};
+    tileFogSetBit(fogTest, 9);
+    assert(tileFogGetBit(fogTest, 9));
+    assert(!tileFogGetBit(fogTest, 8));
 #endif
 
     int v11;
@@ -564,6 +587,61 @@ bool tileFogOfWarIsEnabled()
     return gTileFogOfWarEnabled;
 }
 
+void tileFogInvalidateVisibility()
+{
+    gTileFogVisibilityTile = -1;
+}
+
+bool tileFogSave()
+{
+    File* stream = fileOpen("MAPS\\FOWDATA.SAV", "wb");
+    if (stream == nullptr) {
+        return false;
+    }
+
+    bool success = fileWriteInt32(stream, 0x464F5731) == 0
+        && fileWriteInt32(stream, static_cast<int>(gTileFogMapStates.size())) == 0;
+    for (const TileFogMapState& state : gTileFogMapStates) {
+        success = success
+            && fileWriteInt32(stream, state.map) == 0
+            && fileWrite(state.explored, sizeof(state.explored), 1, stream) == 1;
+    }
+    fileClose(stream);
+    return success;
+}
+
+bool tileFogLoad()
+{
+    gTileFogMapStates.clear();
+    tileFogInvalidateVisibility();
+
+    File* stream = fileOpen("MAPS\\FOWDATA.SAV", "rb");
+    if (stream == nullptr) {
+        return true;
+    }
+
+    int magic;
+    int count;
+    bool success = fileReadInt32(stream, &magic) == 0
+        && magic == 0x464F5731
+        && fileReadInt32(stream, &count) == 0
+        && count >= 0
+        && count <= 1000;
+    for (int index = 0; success && index < count; index++) {
+        TileFogMapState state = {};
+        success = fileReadInt32(stream, &state.map) == 0
+            && fileRead(state.explored, sizeof(state.explored), 1, stream) == 1;
+        if (success) {
+            gTileFogMapStates.push_back(state);
+        }
+    }
+    fileClose(stream);
+    if (!success) {
+        gTileFogMapStates.clear();
+    }
+    return success;
+}
+
 // 0x4B12F8
 int tileSetCenter(int tile, int flags)
 {
@@ -668,30 +746,93 @@ static void tileApplyFogOfWar(Rect* rect, int elevation)
         return;
     }
 
-    int centerX;
-    int centerY;
-    tileToScreenXY(gDude->tile, &centerX, &centerY, elevation);
-    centerX += 16 + gDude->x;
-    centerY += 8 + gDude->y;
+    tileFogUpdateVisibility();
 
-    const int clearRadius = 72 + gTileFogLightLevel * 12;
-    const int transitionWidth = 96;
-    const int fogIntensity = 12 + gTileFogLightLevel * 6;
+    TileFogMapState* state = nullptr;
+    int currentMap = mapGetCurrentMap();
+    for (TileFogMapState& candidate : gTileFogMapStates) {
+        if (candidate.map == currentMap) {
+            state = &candidate;
+            break;
+        }
+    }
+    if (state == nullptr) {
+        return;
+    }
 
     for (int y = rect->top; y <= rect->bottom; y++) {
         unsigned char* pixel = gTileWindowBuffer + y * gTileWindowPitch + rect->left;
-        int dy = (y - centerY) * 4 / 3;
         for (int x = rect->left; x <= rect->right; x++, pixel++) {
-            int dx = x - centerX;
-            int distance = tileFogDistance(dx, dy);
-            if (distance > clearRadius) {
-                int intensity = distance >= clearRadius + transitionWidth
-                    ? fogIntensity
-                    : 127 - (distance - clearRadius) * (127 - fogIntensity) / transitionWidth;
-                *pixel = intensityColorTable[*pixel][intensity];
+            int tile = tileFromScreenXY(x, y, elevation, true);
+            if (tile >= 0 && tile < HEX_GRID_SIZE) {
+                int intensity = tileFogGetBit(gTileFogVisible, tile)
+                    ? 127
+                    : tileFogGetBit(state->explored[elevation], tile)
+                    ? 48 + gTileFogLightLevel * 4
+                    : 4;
+                if (intensity != 127) {
+                    *pixel = intensityColorTable[*pixel][intensity];
+                }
             }
         }
     }
+}
+
+static void tileFogUpdateVisibility()
+{
+    int currentMap = mapGetCurrentMap();
+    if (gTileFogVisibilityMap == currentMap
+        && gTileFogVisibilityElevation == gDude->elevation
+        && gTileFogVisibilityTile == gDude->tile) {
+        return;
+    }
+
+    TileFogMapState* state = nullptr;
+    for (TileFogMapState& candidate : gTileFogMapStates) {
+        if (candidate.map == currentMap) {
+            state = &candidate;
+            break;
+        }
+    }
+    if (state == nullptr) {
+        gTileFogMapStates.push_back({});
+        state = &gTileFogMapStates.back();
+        state->map = currentMap;
+    }
+
+    memset(gTileFogVisible, 0, sizeof(gTileFogVisible));
+    int radius = 7 + gTileFogLightLevel;
+    for (int tile = 0; tile < gHexGridSize; tile++) {
+        if (tileDistanceBetween(gDude->tile, tile) > radius) {
+            continue;
+        }
+
+        Object* obstacle = nullptr;
+        _make_straight_path_func(gDude, gDude->tile, tile, nullptr, &obstacle, 16, tileFogBlockingAt);
+        if (obstacle == nullptr || obstacle->tile == tile) {
+            tileFogSetBit(gTileFogVisible, tile);
+            tileFogSetBit(state->explored[gDude->elevation], tile);
+        }
+    }
+
+    gTileFogVisibilityMap = currentMap;
+    gTileFogVisibilityElevation = gDude->elevation;
+    gTileFogVisibilityTile = gDude->tile;
+}
+
+static Object* tileFogBlockingAt(Object* exclude, int tile, int elevation)
+{
+    Object* object = objectFindFirstAtLocation(elevation, tile);
+    while (object != nullptr) {
+        int type = FID_TYPE(object->fid);
+        if (object != exclude
+            && (object->flags & (OBJECT_HIDDEN | OBJECT_NO_BLOCK | OBJECT_OPEN_DOOR)) == 0
+            && (type == OBJ_TYPE_WALL || type == OBJ_TYPE_SCENERY)) {
+            return object;
+        }
+        object = objectFindNextAtLocation();
+    }
+    return nullptr;
 }
 
 // 0x4B15E8
