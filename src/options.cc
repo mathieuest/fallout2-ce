@@ -211,21 +211,23 @@ static void screenSettingsDraw(int window, unsigned char* background, const Scre
     snprintf(value, sizeof(value), "%d", resolutions[selectedResolution].height);
     windowDrawText(window, value, 70, 225, 420, valueColor);
 
+    windowDrawText(window, "[ ]", 24, 376, 61, disabledColor);
     windowDrawText(window, french ? "BROUILLARD DE GUERRE" : "FOG OF WAR", 220, 400, 61, titleColor);
-    windowDrawText(window, french ? "INDISPONIBLE DANS CE" : "UNAVAILABLE IN CE", 200, 401, 91, disabledColor);
-    windowDrawText(window,
-        ignorePlayerScrollLimits
-            ? (french ? "[X] IGNORER LIM. DEPL. JOUEUR" : "[X] IGNORE PLAYER SCROLL LIMIT")
-            : (french ? "[ ] IGNORER LIM. DEPL. JOUEUR" : "[ ] IGNORE PLAYER SCROLL LIMIT"),
-        230,
-        400,
-        143,
-        titleColor);
+    windowDrawText(window, french ? "INDISPONIBLE CE" : "UNAVAILABLE IN CE", 150, 400, 88, disabledColor);
+
+    windowDrawText(window, ignorePlayerScrollLimits ? "[X]" : "[ ]", 24, 376, 143, ignorePlayerScrollLimits ? disabledColor : titleColor);
+    windowDrawText(window, french ? "IGNORER LIM. DEPL. JOUEUR" : "IGNORE PLAYER SCROLL LIMIT", 230, 400, 143, titleColor);
+
     windowDrawText(window, french ? "LIMITE DU PATH FINDING" : "PATH FINDING LIMIT", 220, 400, 174, titleColor);
-    snprintf(value, sizeof(value), "<  %d  >", pathfinderNodes);
-    windowDrawText(window, value, 160, 437, 204, valueColor);
+    windowDrawText(window, french ? "NORMAL" : "NORMAL", 80, 400, 195, titleColor);
+    windowDrawText(window, "MAX", 50, 578, 195, titleColor);
+    int pathfinderMarkerX = 401 + (pathfinderNodes - 1) * 10;
+    windowFill(window, pathfinderMarkerX, 211, 4, 10, _colorTable[992]);
+
     windowDrawText(window, french ? "ECHELLE PANNEAUX" : "PANEL SCALING", 220, 400, 235, titleColor);
-    windowDrawText(window, interfaceBarMode ? "AJUSTER" : "NON", 120, 409, 260, valueColor);
+    windowDrawText(window, "NON", 45, 497, 257, interfaceBarMode ? titleColor : valueColor);
+    windowDrawText(window, french ? "AJUS." : "FIT", 55, 533, 257, interfaceBarMode ? valueColor : titleColor);
+    windowDrawText(window, french ? "REMP." : "FILL", 55, 574, 257, disabledColor);
     windowDrawText(window, french ? "INTERFACE VISUELLE" : "VISUAL INTERFACE", 220, 400, 294, titleColor);
     windowDrawText(window,
         interfaceBarMode
@@ -476,14 +478,15 @@ void showScreenSettings()
     for (int row = 0; row < SCREEN_SETTINGS_VISIBLE_RESOLUTIONS; row++) {
         buttonCreate(window, 54, 190 + row * 16, 132, 16, -1, -1, -1, 600 + row, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     }
-    buttonCreate(window, 188, 184, 20, 20, -1, -1, -1, 624, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
-    buttonCreate(window, 188, 310, 20, 20, -1, -1, -1, 625, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 180, 174, 40, 42, -1, -1, -1, 624, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 180, 298, 40, 42, -1, -1, -1, 625, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 38, 84, 170, 24, -1, -1, -1, 622, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 35, 127, 305, 26, -1, -1, -1, 621, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 66, 344, 225, 24, -1, -1, -1, 620, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
-    buttonCreate(window, 378, 132, 238, 25, -1, -1, -1, 626, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
-    buttonCreate(window, 390, 194, 72, 28, -1, -1, -1, 627, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
-    buttonCreate(window, 510, 194, 72, 28, -1, -1, -1, 628, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 370, 132, 250, 32, -1, -1, -1, 626, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    for (int value = 1; value <= 20; value++) {
+        buttonCreate(window, 396 + (value - 1) * 10, 202, 10, 28, -1, -1, -1, 649 + value, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    }
     buttonCreate(window, 392, 250, 190, 36, -1, -1, -1, 623, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     int cancelButton = buttonCreate(window, 384, 428, 105, 36, -1, -1, -1, 630, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     int applyButton = buttonCreate(window, 507, 428, 105, 36, -1, -1, -1, 631, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
@@ -523,6 +526,8 @@ void showScreenSettings()
                     scale2x = false;
                 }
             }
+        } else if (keyCode >= 650 && keyCode <= 669) {
+            pathfinderNodes = keyCode - 649;
         } else {
             switch (keyCode) {
             case KEY_ESCAPE:
@@ -552,12 +557,6 @@ void showScreenSettings()
                 break;
             case 626:
                 ignorePlayerScrollLimits = !ignorePlayerScrollLimits;
-                break;
-            case 627:
-                pathfinderNodes = std::max(pathfinderNodes - 1, 1);
-                break;
-            case 628:
-                pathfinderNodes = std::min(pathfinderNodes + 1, 20);
                 break;
             case 624:
                 if (firstResolution > 0) {
