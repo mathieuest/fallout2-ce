@@ -465,9 +465,7 @@ Program* programCreateByPath(const char* path)
 {
     File* stream = fileOpen(path, "rb");
     if (stream == nullptr) {
-        char err[260];
-        snprintf(err, sizeof(err), "Couldn't open %s for read\n", path);
-        programFatalError(err);
+        debugPrint("Couldn't open %s for read\n", path);
         return nullptr;
     }
 
