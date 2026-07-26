@@ -72,6 +72,8 @@ static const ScreenResolution gScreenResolutions[] = {
     { 640, 480 },
 };
 
+static const int gRefreshRates[] = { 0, 60, 75, 120, 144 };
+
 // 0x48FC0C
 static const int gPauseWindowFrmIds[PAUSE_WINDOW_FRM_COUNT] = {
     208, // charwin.frm - character editor
@@ -152,7 +154,7 @@ static void drawMetalPanel(unsigned char* buffer, int pitch, int left, int top, 
         _colorTable[4228]);
 }
 
-static void screenSettingsDraw(int window, unsigned char* background, const ScreenResolution* resolutions, int resolutionCount, int firstResolution, int selectedResolution, bool reversed, bool windowed, bool scale2x, bool interfaceBarMode, bool fogOfWar, int fogLightLevel, bool ignorePlayerScrollLimits, int pathfinderNodes)
+static void screenSettingsDraw(int window, unsigned char* background, const ScreenResolution* resolutions, int resolutionCount, int firstResolution, int selectedResolution, bool reversed, bool windowed, bool scale2x, int colourBits, int refreshRate, bool interfaceBarMode, int movieSize, int interfaceSideArt, bool fogOfWar, int fogLightLevel, bool ignorePlayerScrollLimits, int pathfinderNodes)
 {
     const bool french = settings.system.language == FRENCH;
     const int titleColor = _colorTable[18979] | 0x02000000;
@@ -211,6 +213,14 @@ static void screenSettingsDraw(int window, unsigned char* background, const Scre
     snprintf(value, sizeof(value), "%d", resolutions[selectedResolution].height);
     windowDrawText(window, value, 70, 225, 420, valueColor);
 
+    windowDrawText(window, french ? "COULEURS" : "COLOURS", 110, 244, 161, titleColor);
+    windowDrawText(window, colourBits == 16 ? "[X] 16 BIT" : "[ ] 16 BIT", 95, 251, 188, colourBits == 16 ? valueColor : titleColor);
+    windowDrawText(window, colourBits == 8 ? "[X] 8 BIT" : "[ ] 8 BIT", 85, 218, 211, colourBits == 8 ? valueColor : titleColor);
+    windowDrawText(window, colourBits == 32 ? "[X] 32 BIT" : "[ ] 32 BIT", 95, 292, 211, colourBits == 32 ? valueColor : titleColor);
+    windowDrawText(window, french ? "FREQ. DE RAFR." : "REFRESH RATE", 140, 238, 266, titleColor);
+    snprintf(value, sizeof(value), "%d HZ", refreshRate);
+    windowDrawText(window, value, 80, 266, 306, valueColor);
+
     windowDrawText(window, fogOfWar ? "[X]" : "[ ]", 24, 376, 61, fogOfWar ? disabledColor : titleColor);
     windowDrawText(window, french ? "BROUILLARD DE GUERRE" : "FOG OF WAR", 220, 400, 61, titleColor);
     windowDrawText(window, french ? "VISIBILITE" : "VISIBILITY", 100, 400, 84, titleColor);
@@ -229,18 +239,18 @@ static void screenSettingsDraw(int window, unsigned char* background, const Scre
     windowFill(window, pathfinderMarkerX, 211, 4, 10, _colorTable[992]);
 
     windowDrawText(window, french ? "ECHELLE PANNEAUX" : "PANEL SCALING", 220, 400, 235, titleColor);
-    windowDrawText(window, "NON", 45, 497, 257, interfaceBarMode ? titleColor : valueColor);
-    windowDrawText(window, french ? "AJUS." : "FIT", 55, 533, 257, interfaceBarMode ? valueColor : titleColor);
-    windowDrawText(window, french ? "REMP." : "FILL", 55, 574, 257, disabledColor);
+    windowDrawText(window, french ? "VIDEOS" : "MOVIES", 90, 400, 257, valueColor);
+    windowDrawText(window, "NON", 45, 497, 257, movieSize == 0 ? valueColor : titleColor);
+    windowDrawText(window, french ? "AJUS." : "FIT", 55, 533, 257, movieSize == 1 ? valueColor : titleColor);
+    windowDrawText(window, french ? "REMP." : "FILL", 55, 574, 257, movieSize == 2 ? valueColor : titleColor);
     windowDrawText(window, french ? "INTERFACE VISUELLE" : "VISUAL INTERFACE", 220, 400, 294, titleColor);
-    windowDrawText(window,
-        interfaceBarMode
-            ? (french ? "[X] ETENDRE L'INTERFACE" : "[X] EXPAND INTERFACE")
-            : (french ? "[ ] ETENDRE L'INTERFACE" : "[ ] EXPAND INTERFACE"),
-        220,
-        400,
-        320,
-        titleColor);
+    const char* interfaceName = interfaceSideArt == 0
+        ? (french ? "NOIRE" : "BLACK")
+        : interfaceSideArt == 1
+        ? "METAL"
+        : (french ? "CUIR" : "LEATHER");
+    windowDrawText(window, interfaceName, 100, 460, 320, valueColor);
+    windowDrawText(window, interfaceBarMode ? "[X] MODE ETENDU" : "[ ] MODE ETENDU", 170, 440, 397, titleColor);
     windowDrawText(window, french ? "REDEMARRAGE REQUIS" : "RESTART REQUIRED", 220, 400, 374, valueColor);
     windowDrawText(window, french ? "APRES VALIDATION" : "AFTER APPLYING", 220, 412, 392, valueColor);
 
@@ -249,7 +259,7 @@ static void screenSettingsDraw(int window, unsigned char* background, const Scre
     windowRefresh(window);
 }
 
-static bool screenSettingsSave(const ScreenResolution& resolution, bool windowed, bool scale2x, bool interfaceBarMode, bool fogOfWar, int fogLightLevel, bool ignorePlayerScrollLimits, int pathfinderNodes)
+static bool screenSettingsSave(const ScreenResolution& resolution, bool windowed, bool scale2x, int colourBits, int refreshRate, bool interfaceBarMode, int movieSize, int interfaceSideArt, bool fogOfWar, int fogLightLevel, bool ignorePlayerScrollLimits, int pathfinderNodes)
 {
     Config config;
     if (!configInit(&config)) {
@@ -261,7 +271,11 @@ static bool screenSettingsSave(const ScreenResolution& resolution, bool windowed
         && configSetInt(&config, "MAIN", "SCR_HEIGHT", resolution.height)
         && configSetBool(&config, "MAIN", "WINDOWED", windowed)
         && configSetInt(&config, "MAIN", "SCALE_2X", scale2x ? 1 : 0)
+        && configSetInt(&config, "MAIN", "COLOUR_BITS", colourBits)
+        && configSetInt(&config, "MAIN", "REFRESH_RATE", refreshRate)
         && configSetBool(&config, "IFACE", "IFACE_BAR_MODE", interfaceBarMode)
+        && configSetInt(&config, "IFACE", "IFACE_BAR_SIDE_ART", interfaceSideArt)
+        && configSetInt(&config, "MOVIES", "MOVIE_SIZE", movieSize)
         && configSetBool(&config, "MAPS", "FOG_OF_WAR", fogOfWar)
         && configSetInt(&config, "MAPS", "FOG_LIGHT_LEVEL", fogLightLevel)
         && configSetBool(&config, "MAPS", "IGNORE_PLAYER_SCROLL_LIMITS", ignorePlayerScrollLimits)
@@ -430,7 +444,11 @@ void showScreenSettings()
     int currentHeight = screenGetHeight();
     bool windowed = false;
     bool scale2x = false;
+    int colourBits = 32;
+    int refreshRate = 0;
     bool interfaceBarMode = false;
+    int movieSize = 0;
+    int interfaceSideArt = 0;
     bool fogOfWar = false;
     int fogLightLevel = 0;
     bool ignorePlayerScrollLimits = false;
@@ -443,7 +461,11 @@ void showScreenSettings()
             configGetInt(&config, "MAIN", "SCR_HEIGHT", &currentHeight);
             configGetBool(&config, "MAIN", "WINDOWED", &windowed);
             configGetBool(&config, "MAIN", "SCALE_2X", &scale2x);
+            configGetInt(&config, "MAIN", "COLOUR_BITS", &colourBits);
+            configGetInt(&config, "MAIN", "REFRESH_RATE", &refreshRate);
             configGetBool(&config, "IFACE", "IFACE_BAR_MODE", &interfaceBarMode);
+            configGetInt(&config, "IFACE", "IFACE_BAR_SIDE_ART", &interfaceSideArt);
+            configGetInt(&config, "MOVIES", "MOVIE_SIZE", &movieSize);
             configGetBool(&config, "MAPS", "FOG_OF_WAR", &fogOfWar);
             configGetInt(&config, "MAPS", "FOG_LIGHT_LEVEL", &fogLightLevel);
             configGetBool(&config, "MAPS", "IGNORE_PLAYER_SCROLL_LIMITS", &ignorePlayerScrollLimits);
@@ -469,6 +491,11 @@ void showScreenSettings()
     }
     pathfinderNodes = std::clamp(pathfinderNodes, 1, 20);
     fogLightLevel = std::clamp(fogLightLevel, 0, 10);
+    if (colourBits != 8 && colourBits != 16 && colourBits != 32) {
+        colourBits = 32;
+    }
+    movieSize = std::clamp(movieSize, 0, 2);
+    interfaceSideArt = std::clamp(interfaceSideArt, 0, 2);
 
     Art* backgroundImage = artLoad("art\\intrface\\hr_scrn_bg.frm");
     unsigned char* background = backgroundImage != nullptr
@@ -493,6 +520,11 @@ void showScreenSettings()
     buttonCreate(window, 180, 298, 40, 42, -1, -1, -1, 625, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 38, 84, 170, 24, -1, -1, -1, 622, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 35, 127, 305, 26, -1, -1, -1, 621, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 210, 198, 70, 32, -1, -1, -1, 690, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 244, 176, 90, 28, -1, -1, -1, 691, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 286, 198, 70, 32, -1, -1, -1, 692, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 248, 294, 35, 38, -1, -1, -1, 695, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 292, 294, 35, 38, -1, -1, -1, 696, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 66, 344, 225, 24, -1, -1, -1, 620, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 370, 52, 250, 30, -1, -1, -1, 640, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     for (int value = 0; value <= 10; value++) {
@@ -502,7 +534,11 @@ void showScreenSettings()
     for (int value = 1; value <= 20; value++) {
         buttonCreate(window, 396 + (value - 1) * 10, 202, 10, 28, -1, -1, -1, 649 + value, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     }
-    buttonCreate(window, 392, 250, 190, 36, -1, -1, -1, 623, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 490, 246, 40, 36, -1, -1, -1, 681, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 530, 246, 42, 36, -1, -1, -1, 682, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 570, 246, 48, 36, -1, -1, -1, 683, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 392, 285, 220, 105, -1, -1, -1, 684, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 420, 387, 190, 32, -1, -1, -1, 623, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     int cancelButton = buttonCreate(window, 384, 428, 105, 36, -1, -1, -1, 630, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     int applyButton = buttonCreate(window, 507, 428, 105, 36, -1, -1, -1, 631, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     if (cancelButton != -1) {
@@ -526,7 +562,7 @@ void showScreenSettings()
         firstResolution = maxFirstResolution;
     }
     bool done = false;
-    screenSettingsDraw(window, background, resolutions, resolutionCount, firstResolution, selectedResolution, reversed, windowed, scale2x, interfaceBarMode, fogOfWar, fogLightLevel, ignorePlayerScrollLimits, pathfinderNodes);
+    screenSettingsDraw(window, background, resolutions, resolutionCount, firstResolution, selectedResolution, reversed, windowed, scale2x, colourBits, refreshRate, interfaceBarMode, movieSize, interfaceSideArt, fogOfWar, fogLightLevel, ignorePlayerScrollLimits, pathfinderNodes);
 
     while (!done && _game_user_wants_to_quit == 0) {
         sharedFpsLimiter.mark();
@@ -573,6 +609,39 @@ void showScreenSettings()
             case 623:
                 interfaceBarMode = !interfaceBarMode;
                 break;
+            case 681:
+            case 682:
+            case 683:
+                movieSize = keyCode - 681;
+                break;
+            case 684:
+                interfaceSideArt = (interfaceSideArt + 1) % 3;
+                break;
+            case 690:
+                colourBits = 8;
+                break;
+            case 691:
+                colourBits = 16;
+                break;
+            case 692:
+                colourBits = 32;
+                break;
+            case 695: {
+                int index = 0;
+                while (index < 5 && gRefreshRates[index] != refreshRate) {
+                    index++;
+                }
+                refreshRate = gRefreshRates[index > 0 && index < 5 ? index - 1 : 0];
+                break;
+            }
+            case 696: {
+                int index = 0;
+                while (index < 5 && gRefreshRates[index] != refreshRate) {
+                    index++;
+                }
+                refreshRate = gRefreshRates[index < 4 ? index + 1 : 4];
+                break;
+            }
             case 626:
                 ignorePlayerScrollLimits = !ignorePlayerScrollLimits;
                 break;
@@ -594,7 +663,7 @@ void showScreenSettings()
                 break;
             case KEY_RETURN:
             case 631:
-                if (screenSettingsSave(resolutions[selectedResolution], windowed, scale2x, interfaceBarMode, fogOfWar, fogLightLevel, ignorePlayerScrollLimits, pathfinderNodes)) {
+                if (screenSettingsSave(resolutions[selectedResolution], windowed, scale2x, colourBits, refreshRate, interfaceBarMode, movieSize, interfaceSideArt, fogOfWar, fogLightLevel, ignorePlayerScrollLimits, pathfinderNodes)) {
                     showMesageBox(settings.system.language == FRENCH
                             ? "Reglages enregistres. Redemarrez le jeu pour les appliquer."
                             : "Settings saved. Restart the game to apply them.");
@@ -609,7 +678,7 @@ void showScreenSettings()
         }
 
         if (!done) {
-            screenSettingsDraw(window, background, resolutions, resolutionCount, firstResolution, selectedResolution, reversed, windowed, scale2x, interfaceBarMode, fogOfWar, fogLightLevel, ignorePlayerScrollLimits, pathfinderNodes);
+            screenSettingsDraw(window, background, resolutions, resolutionCount, firstResolution, selectedResolution, reversed, windowed, scale2x, colourBits, refreshRate, interfaceBarMode, movieSize, interfaceSideArt, fogOfWar, fogLightLevel, ignorePlayerScrollLimits, pathfinderNodes);
         }
         renderPresent();
         sharedFpsLimiter.throttle();
