@@ -2557,6 +2557,7 @@ static void _object_move(int index)
 {
     AnimationSad* sad = &(gAnimationSads[index]);
     Object* object = sad->obj;
+    int oldTile = object->tile;
 
     Rect dirtyRect;
     Rect tempRect;
@@ -2667,7 +2668,11 @@ static void _object_move(int index)
         }
     }
 
-    tileWindowRefreshRect(&dirtyRect, object->elevation);
+    if (object == gDude && object->tile != oldTile && tileFogOfWarIsEnabled()) {
+        tileWindowRefresh();
+    } else {
+        tileWindowRefreshRect(&dirtyRect, object->elevation);
+    }
     if (sad->field_20 == -1000) {
         _anim_set_continue(sad->animationSequenceIndex, 1);
     }
@@ -2678,6 +2683,7 @@ static void _object_straight_move(int index)
 {
     AnimationSad* sad = &(gAnimationSads[index]);
     Object* object = sad->obj;
+    int oldTile = object->tile;
 
     Rect dirtyRect;
     Rect tempRect;
@@ -2720,7 +2726,11 @@ static void _object_straight_move(int index)
             }
         }
 
-        tileWindowRefreshRect(&dirtyRect, sad->obj->elevation);
+        if (object == gDude && object->tile != oldTile && tileFogOfWarIsEnabled()) {
+            tileWindowRefresh();
+        } else {
+            tileWindowRefreshRect(&dirtyRect, sad->obj->elevation);
+        }
 
         if (sad->field_20 == -1000) {
             _anim_set_continue(sad->animationSequenceIndex, 1);

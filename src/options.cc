@@ -152,7 +152,7 @@ static void drawMetalPanel(unsigned char* buffer, int pitch, int left, int top, 
         _colorTable[4228]);
 }
 
-static void screenSettingsDraw(int window, unsigned char* background, const ScreenResolution* resolutions, int resolutionCount, int firstResolution, int selectedResolution, bool reversed, bool windowed, bool scale2x, bool interfaceBarMode, bool ignorePlayerScrollLimits, int pathfinderNodes)
+static void screenSettingsDraw(int window, unsigned char* background, const ScreenResolution* resolutions, int resolutionCount, int firstResolution, int selectedResolution, bool reversed, bool windowed, bool scale2x, bool interfaceBarMode, bool fogOfWar, int fogLightLevel, bool ignorePlayerScrollLimits, int pathfinderNodes)
 {
     const bool french = settings.system.language == FRENCH;
     const int titleColor = _colorTable[18979] | 0x02000000;
@@ -211,9 +211,13 @@ static void screenSettingsDraw(int window, unsigned char* background, const Scre
     snprintf(value, sizeof(value), "%d", resolutions[selectedResolution].height);
     windowDrawText(window, value, 70, 225, 420, valueColor);
 
-    windowDrawText(window, "[ ]", 24, 376, 61, disabledColor);
+    windowDrawText(window, fogOfWar ? "[X]" : "[ ]", 24, 376, 61, fogOfWar ? disabledColor : titleColor);
     windowDrawText(window, french ? "BROUILLARD DE GUERRE" : "FOG OF WAR", 220, 400, 61, titleColor);
-    windowDrawText(window, french ? "INDISPONIBLE CE" : "UNAVAILABLE IN CE", 150, 400, 88, disabledColor);
+    windowDrawText(window, french ? "VISIBILITE" : "VISIBILITY", 100, 400, 84, titleColor);
+    windowDrawText(window, "OFF", 45, 400, 101, titleColor);
+    windowDrawText(window, french ? "FONCE" : "DARK", 55, 430, 101, titleColor);
+    windowDrawText(window, french ? "CLAIR" : "LIGHT", 55, 574, 101, titleColor);
+    windowFill(window, 401 + fogLightLevel * 18, 116, 4, 9, fogOfWar ? _colorTable[992] : _colorTable[14570]);
 
     windowDrawText(window, ignorePlayerScrollLimits ? "[X]" : "[ ]", 24, 376, 143, ignorePlayerScrollLimits ? disabledColor : titleColor);
     windowDrawText(window, french ? "IGNORER LIM. DEPL. JOUEUR" : "IGNORE PLAYER SCROLL LIMIT", 230, 400, 143, titleColor);
@@ -245,7 +249,7 @@ static void screenSettingsDraw(int window, unsigned char* background, const Scre
     windowRefresh(window);
 }
 
-static bool screenSettingsSave(const ScreenResolution& resolution, bool windowed, bool scale2x, bool interfaceBarMode, bool ignorePlayerScrollLimits, int pathfinderNodes)
+static bool screenSettingsSave(const ScreenResolution& resolution, bool windowed, bool scale2x, bool interfaceBarMode, bool fogOfWar, int fogLightLevel, bool ignorePlayerScrollLimits, int pathfinderNodes)
 {
     Config config;
     if (!configInit(&config)) {
@@ -258,6 +262,8 @@ static bool screenSettingsSave(const ScreenResolution& resolution, bool windowed
         && configSetBool(&config, "MAIN", "WINDOWED", windowed)
         && configSetInt(&config, "MAIN", "SCALE_2X", scale2x ? 1 : 0)
         && configSetBool(&config, "IFACE", "IFACE_BAR_MODE", interfaceBarMode)
+        && configSetBool(&config, "MAPS", "FOG_OF_WAR", fogOfWar)
+        && configSetInt(&config, "MAPS", "FOG_LIGHT_LEVEL", fogLightLevel)
         && configSetBool(&config, "MAPS", "IGNORE_PLAYER_SCROLL_LIMITS", ignorePlayerScrollLimits)
         && configSetInt(&config, "MAPS", "NumPathNodes", pathfinderNodes)
         && configWrite(&config, "f2_res.ini", false);
@@ -425,6 +431,8 @@ void showScreenSettings()
     bool windowed = false;
     bool scale2x = false;
     bool interfaceBarMode = false;
+    bool fogOfWar = false;
+    int fogLightLevel = 0;
     bool ignorePlayerScrollLimits = false;
     int pathfinderNodes = 1;
 
@@ -436,6 +444,8 @@ void showScreenSettings()
             configGetBool(&config, "MAIN", "WINDOWED", &windowed);
             configGetBool(&config, "MAIN", "SCALE_2X", &scale2x);
             configGetBool(&config, "IFACE", "IFACE_BAR_MODE", &interfaceBarMode);
+            configGetBool(&config, "MAPS", "FOG_OF_WAR", &fogOfWar);
+            configGetInt(&config, "MAPS", "FOG_LIGHT_LEVEL", &fogLightLevel);
             configGetBool(&config, "MAPS", "IGNORE_PLAYER_SCROLL_LIMITS", &ignorePlayerScrollLimits);
             configGetInt(&config, "MAPS", "NumPathNodes", &pathfinderNodes);
         }
@@ -458,6 +468,7 @@ void showScreenSettings()
         scale2x = false;
     }
     pathfinderNodes = std::clamp(pathfinderNodes, 1, 20);
+    fogLightLevel = std::clamp(fogLightLevel, 0, 10);
 
     Art* backgroundImage = artLoad("art\\intrface\\hr_scrn_bg.frm");
     unsigned char* background = backgroundImage != nullptr
@@ -483,6 +494,10 @@ void showScreenSettings()
     buttonCreate(window, 38, 84, 170, 24, -1, -1, -1, 622, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 35, 127, 305, 26, -1, -1, -1, 621, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 66, 344, 225, 24, -1, -1, -1, 620, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 370, 52, 250, 30, -1, -1, -1, 640, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    for (int value = 0; value <= 10; value++) {
+        buttonCreate(window, 396 + value * 18, 105, 18, 28, -1, -1, -1, 670 + value, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    }
     buttonCreate(window, 370, 132, 250, 32, -1, -1, -1, 626, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     for (int value = 1; value <= 20; value++) {
         buttonCreate(window, 396 + (value - 1) * 10, 202, 10, 28, -1, -1, -1, 649 + value, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
@@ -511,7 +526,7 @@ void showScreenSettings()
         firstResolution = maxFirstResolution;
     }
     bool done = false;
-    screenSettingsDraw(window, background, resolutions, resolutionCount, firstResolution, selectedResolution, reversed, windowed, scale2x, interfaceBarMode, ignorePlayerScrollLimits, pathfinderNodes);
+    screenSettingsDraw(window, background, resolutions, resolutionCount, firstResolution, selectedResolution, reversed, windowed, scale2x, interfaceBarMode, fogOfWar, fogLightLevel, ignorePlayerScrollLimits, pathfinderNodes);
 
     while (!done && _game_user_wants_to_quit == 0) {
         sharedFpsLimiter.mark();
@@ -528,6 +543,9 @@ void showScreenSettings()
             }
         } else if (keyCode >= 650 && keyCode <= 669) {
             pathfinderNodes = keyCode - 649;
+        } else if (keyCode >= 670 && keyCode <= 680) {
+            fogLightLevel = keyCode - 670;
+            fogOfWar = true;
         } else {
             switch (keyCode) {
             case KEY_ESCAPE:
@@ -558,6 +576,12 @@ void showScreenSettings()
             case 626:
                 ignorePlayerScrollLimits = !ignorePlayerScrollLimits;
                 break;
+            case 640:
+                fogOfWar = !fogOfWar;
+                if (fogOfWar && fogLightLevel == 0) {
+                    fogLightLevel = 5;
+                }
+                break;
             case 624:
                 if (firstResolution > 0) {
                     firstResolution--;
@@ -570,7 +594,7 @@ void showScreenSettings()
                 break;
             case KEY_RETURN:
             case 631:
-                if (screenSettingsSave(resolutions[selectedResolution], windowed, scale2x, interfaceBarMode, ignorePlayerScrollLimits, pathfinderNodes)) {
+                if (screenSettingsSave(resolutions[selectedResolution], windowed, scale2x, interfaceBarMode, fogOfWar, fogLightLevel, ignorePlayerScrollLimits, pathfinderNodes)) {
                     showMesageBox(settings.system.language == FRENCH
                             ? "Reglages enregistres. Redemarrez le jeu pour les appliquer."
                             : "Settings saved. Restart the game to apply them.");
@@ -585,7 +609,7 @@ void showScreenSettings()
         }
 
         if (!done) {
-            screenSettingsDraw(window, background, resolutions, resolutionCount, firstResolution, selectedResolution, reversed, windowed, scale2x, interfaceBarMode, ignorePlayerScrollLimits, pathfinderNodes);
+            screenSettingsDraw(window, background, resolutions, resolutionCount, firstResolution, selectedResolution, reversed, windowed, scale2x, interfaceBarMode, fogOfWar, fogLightLevel, ignorePlayerScrollLimits, pathfinderNodes);
         }
         renderPresent();
         sharedFpsLimiter.throttle();

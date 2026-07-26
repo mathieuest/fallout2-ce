@@ -64,6 +64,12 @@ static void tileRenderRoof(int fid, int x, int y, Rect* rect, int light);
 static void _draw_grid(int tile, int elevation, Rect* rect);
 static void tileRenderFloor(int fid, int x, int y, Rect* rect);
 static int _tile_make_line(int currentCenterTile, int newCenterTile, int* tiles, int tilesCapacity);
+static void tileApplyFogOfWar(Rect* rect, int elevation);
+
+static int tileFogDistance(int dx, int dy)
+{
+    return std::max(abs(dx), abs(dy)) + std::min(abs(dx), abs(dy)) / 2;
+}
 
 // 0x50E7C7
 static double const dbl_50E7C7 = -4.0;
@@ -78,6 +84,8 @@ static bool gTileScrollBlockingEnabled = true;
 static bool gTileScrollLimitingEnabled = true;
 
 static bool gTileIgnorePlayerScrollLimits = false;
+static bool gTileFogOfWarEnabled = false;
+static int gTileFogLightLevel = 0;
 
 // 0x51D95C
 static bool gTileRoofIsVisible = true;
@@ -291,6 +299,11 @@ int gCenterTile;
 // 0x4B0C40
 int tileInit(TileData** a1, int squareGridWidth, int squareGridHeight, int hexGridWidth, int hexGridHeight, unsigned char* buf, int windowWidth, int windowHeight, int windowPitch, TileWindowRefreshProc* windowRefreshProc)
 {
+#ifndef NDEBUG
+    assert(tileFogDistance(0, 0) == 0);
+    assert(tileFogDistance(30, 40) == 55);
+#endif
+
     int v11;
     int v12;
     int v13;
@@ -306,9 +319,12 @@ int tileInit(TileData** a1, int squareGridWidth, int squareGridHeight, int hexGr
     if (configInit(&resolutionConfig)) {
         if (configRead(&resolutionConfig, "f2_res.ini", false)) {
             configGetBool(&resolutionConfig, "MAPS", "IGNORE_PLAYER_SCROLL_LIMITS", &gTileIgnorePlayerScrollLimits);
+            configGetBool(&resolutionConfig, "MAPS", "FOG_OF_WAR", &gTileFogOfWarEnabled);
+            configGetInt(&resolutionConfig, "MAPS", "FOG_LIGHT_LEVEL", &gTileFogLightLevel);
         }
         configFree(&resolutionConfig);
     }
+    gTileFogLightLevel = std::clamp(gTileFogLightLevel, 0, 10);
 
     gSquareGridWidth = squareGridWidth;
     gTileSquares = a1;
@@ -543,6 +559,11 @@ void tileWindowRefresh()
     }
 }
 
+bool tileFogOfWarIsEnabled()
+{
+    return gTileFogOfWarEnabled;
+}
+
 // 0x4B12F8
 int tileSetCenter(int tile, int flags)
 {
@@ -637,7 +658,40 @@ static void tileRefreshMapper(Rect* rect, int elevation)
     _obj_render_pre_roof(&rectToUpdate, elevation);
     tileRenderRoofsInRect(&rectToUpdate, elevation);
     _obj_render_post_roof(&rectToUpdate, elevation);
+    tileApplyFogOfWar(&rectToUpdate, elevation);
     gTileWindowRefreshProc(&rectToUpdate);
+}
+
+static void tileApplyFogOfWar(Rect* rect, int elevation)
+{
+    if (!gTileFogOfWarEnabled || gDude == nullptr || elevation != gDude->elevation) {
+        return;
+    }
+
+    int centerX;
+    int centerY;
+    tileToScreenXY(gDude->tile, &centerX, &centerY, elevation);
+    centerX += 16 + gDude->x;
+    centerY += 8 + gDude->y;
+
+    const int clearRadius = 72 + gTileFogLightLevel * 12;
+    const int transitionWidth = 96;
+    const int fogIntensity = 12 + gTileFogLightLevel * 6;
+
+    for (int y = rect->top; y <= rect->bottom; y++) {
+        unsigned char* pixel = gTileWindowBuffer + y * gTileWindowPitch + rect->left;
+        int dy = (y - centerY) * 4 / 3;
+        for (int x = rect->left; x <= rect->right; x++, pixel++) {
+            int dx = x - centerX;
+            int distance = tileFogDistance(dx, dy);
+            if (distance > clearRadius) {
+                int intensity = distance >= clearRadius + transitionWidth
+                    ? fogIntensity
+                    : 127 - (distance - clearRadius) * (127 - fogIntensity) / transitionWidth;
+                *pixel = intensityColorTable[*pixel][intensity];
+            }
+        }
+    }
 }
 
 // 0x4B15E8
