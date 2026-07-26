@@ -77,6 +77,8 @@ static bool gTileScrollBlockingEnabled = true;
 // 0x51D958
 static bool gTileScrollLimitingEnabled = true;
 
+static bool gTileIgnorePlayerScrollLimits = false;
+
 // 0x51D95C
 static bool gTileRoofIsVisible = true;
 
@@ -299,6 +301,14 @@ int tileInit(TileData** a1, int squareGridWidth, int squareGridHeight, int hexGr
     int v23;
     int v24;
     int v25;
+
+    Config resolutionConfig;
+    if (configInit(&resolutionConfig)) {
+        if (configRead(&resolutionConfig, "f2_res.ini", false)) {
+            configGetBool(&resolutionConfig, "MAPS", "IGNORE_PLAYER_SCROLL_LIMITS", &gTileIgnorePlayerScrollLimits);
+        }
+        configFree(&resolutionConfig);
+    }
 
     gSquareGridWidth = squareGridWidth;
     gTileSquares = a1;
@@ -541,7 +551,7 @@ int tileSetCenter(int tile, int flags)
     }
 
     if ((flags & TILE_SET_CENTER_FLAG_IGNORE_SCROLL_RESTRICTIONS) == 0) {
-        if (gTileScrollLimitingEnabled) {
+        if (gTileScrollLimitingEnabled && !gTileIgnorePlayerScrollLimits) {
             int tileScreenX;
             int tileScreenY;
             tileToScreenXY(tile, &tileScreenX, &tileScreenY, gElevation);

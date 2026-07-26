@@ -1,5 +1,6 @@
 #include "options.h"
 
+#include <algorithm>
 #include <cassert>
 
 #include "art.h"
@@ -151,7 +152,7 @@ static void drawMetalPanel(unsigned char* buffer, int pitch, int left, int top, 
         _colorTable[4228]);
 }
 
-static void screenSettingsDraw(int window, unsigned char* background, const ScreenResolution* resolutions, int resolutionCount, int firstResolution, int selectedResolution, bool reversed, bool windowed, bool scale2x, bool interfaceBarMode)
+static void screenSettingsDraw(int window, unsigned char* background, const ScreenResolution* resolutions, int resolutionCount, int firstResolution, int selectedResolution, bool reversed, bool windowed, bool scale2x, bool interfaceBarMode, bool ignorePlayerScrollLimits, int pathfinderNodes)
 {
     const bool french = settings.system.language == FRENCH;
     const int titleColor = _colorTable[18979] | 0x02000000;
@@ -212,9 +213,17 @@ static void screenSettingsDraw(int window, unsigned char* background, const Scre
 
     windowDrawText(window, french ? "BROUILLARD DE GUERRE" : "FOG OF WAR", 220, 400, 61, titleColor);
     windowDrawText(window, french ? "INDISPONIBLE DANS CE" : "UNAVAILABLE IN CE", 200, 401, 91, disabledColor);
-    windowDrawText(window, french ? "IGNORER LIM. DEPL. JOUEUR" : "IGNORE PLAYER SCROLL LIMIT", 230, 400, 143, titleColor);
+    windowDrawText(window,
+        ignorePlayerScrollLimits
+            ? (french ? "[X] IGNORER LIM. DEPL. JOUEUR" : "[X] IGNORE PLAYER SCROLL LIMIT")
+            : (french ? "[ ] IGNORER LIM. DEPL. JOUEUR" : "[ ] IGNORE PLAYER SCROLL LIMIT"),
+        230,
+        400,
+        143,
+        titleColor);
     windowDrawText(window, french ? "LIMITE DU PATH FINDING" : "PATH FINDING LIMIT", 220, 400, 174, titleColor);
-    windowDrawText(window, french ? "INDISPONIBLE DANS CE" : "UNAVAILABLE IN CE", 200, 401, 204, disabledColor);
+    snprintf(value, sizeof(value), "<  %d  >", pathfinderNodes);
+    windowDrawText(window, value, 160, 437, 204, valueColor);
     windowDrawText(window, french ? "ECHELLE PANNEAUX" : "PANEL SCALING", 220, 400, 235, titleColor);
     windowDrawText(window, interfaceBarMode ? "AJUSTER" : "NON", 120, 409, 260, valueColor);
     windowDrawText(window, french ? "INTERFACE VISUELLE" : "VISUAL INTERFACE", 220, 400, 294, titleColor);
@@ -234,7 +243,7 @@ static void screenSettingsDraw(int window, unsigned char* background, const Scre
     windowRefresh(window);
 }
 
-static bool screenSettingsSave(const ScreenResolution& resolution, bool windowed, bool scale2x, bool interfaceBarMode)
+static bool screenSettingsSave(const ScreenResolution& resolution, bool windowed, bool scale2x, bool interfaceBarMode, bool ignorePlayerScrollLimits, int pathfinderNodes)
 {
     Config config;
     if (!configInit(&config)) {
@@ -247,6 +256,8 @@ static bool screenSettingsSave(const ScreenResolution& resolution, bool windowed
         && configSetBool(&config, "MAIN", "WINDOWED", windowed)
         && configSetInt(&config, "MAIN", "SCALE_2X", scale2x ? 1 : 0)
         && configSetBool(&config, "IFACE", "IFACE_BAR_MODE", interfaceBarMode)
+        && configSetBool(&config, "MAPS", "IGNORE_PLAYER_SCROLL_LIMITS", ignorePlayerScrollLimits)
+        && configSetInt(&config, "MAPS", "NumPathNodes", pathfinderNodes)
         && configWrite(&config, "f2_res.ini", false);
     configFree(&config);
 
@@ -412,6 +423,8 @@ void showScreenSettings()
     bool windowed = false;
     bool scale2x = false;
     bool interfaceBarMode = false;
+    bool ignorePlayerScrollLimits = false;
+    int pathfinderNodes = 1;
 
     Config config;
     if (configInit(&config)) {
@@ -421,6 +434,8 @@ void showScreenSettings()
             configGetBool(&config, "MAIN", "WINDOWED", &windowed);
             configGetBool(&config, "MAIN", "SCALE_2X", &scale2x);
             configGetBool(&config, "IFACE", "IFACE_BAR_MODE", &interfaceBarMode);
+            configGetBool(&config, "MAPS", "IGNORE_PLAYER_SCROLL_LIMITS", &ignorePlayerScrollLimits);
+            configGetInt(&config, "MAPS", "NumPathNodes", &pathfinderNodes);
         }
         configFree(&config);
     }
@@ -440,6 +455,7 @@ void showScreenSettings()
     if (!screenSettingsSupportsScale2x(resolutions[selectedResolution])) {
         scale2x = false;
     }
+    pathfinderNodes = std::clamp(pathfinderNodes, 1, 20);
 
     Art* backgroundImage = artLoad("art\\intrface\\hr_scrn_bg.frm");
     unsigned char* background = backgroundImage != nullptr
@@ -465,6 +481,9 @@ void showScreenSettings()
     buttonCreate(window, 38, 84, 170, 24, -1, -1, -1, 622, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 35, 127, 305, 26, -1, -1, -1, 621, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 66, 344, 225, 24, -1, -1, -1, 620, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 378, 132, 238, 25, -1, -1, -1, 626, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 390, 194, 72, 28, -1, -1, -1, 627, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 510, 194, 72, 28, -1, -1, -1, 628, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 392, 250, 190, 36, -1, -1, -1, 623, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     int cancelButton = buttonCreate(window, 384, 428, 105, 36, -1, -1, -1, 630, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     int applyButton = buttonCreate(window, 507, 428, 105, 36, -1, -1, -1, 631, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
@@ -489,7 +508,7 @@ void showScreenSettings()
         firstResolution = maxFirstResolution;
     }
     bool done = false;
-    screenSettingsDraw(window, background, resolutions, resolutionCount, firstResolution, selectedResolution, reversed, windowed, scale2x, interfaceBarMode);
+    screenSettingsDraw(window, background, resolutions, resolutionCount, firstResolution, selectedResolution, reversed, windowed, scale2x, interfaceBarMode, ignorePlayerScrollLimits, pathfinderNodes);
 
     while (!done && _game_user_wants_to_quit == 0) {
         sharedFpsLimiter.mark();
@@ -531,6 +550,15 @@ void showScreenSettings()
             case 623:
                 interfaceBarMode = !interfaceBarMode;
                 break;
+            case 626:
+                ignorePlayerScrollLimits = !ignorePlayerScrollLimits;
+                break;
+            case 627:
+                pathfinderNodes = std::max(pathfinderNodes - 1, 1);
+                break;
+            case 628:
+                pathfinderNodes = std::min(pathfinderNodes + 1, 20);
+                break;
             case 624:
                 if (firstResolution > 0) {
                     firstResolution--;
@@ -543,7 +571,7 @@ void showScreenSettings()
                 break;
             case KEY_RETURN:
             case 631:
-                if (screenSettingsSave(resolutions[selectedResolution], windowed, scale2x, interfaceBarMode)) {
+                if (screenSettingsSave(resolutions[selectedResolution], windowed, scale2x, interfaceBarMode, ignorePlayerScrollLimits, pathfinderNodes)) {
                     showMesageBox(settings.system.language == FRENCH
                             ? "Reglages enregistres. Redemarrez le jeu pour les appliquer."
                             : "Settings saved. Restart the game to apply them.");
@@ -558,7 +586,7 @@ void showScreenSettings()
         }
 
         if (!done) {
-            screenSettingsDraw(window, background, resolutions, resolutionCount, firstResolution, selectedResolution, reversed, windowed, scale2x, interfaceBarMode);
+            screenSettingsDraw(window, background, resolutions, resolutionCount, firstResolution, selectedResolution, reversed, windowed, scale2x, interfaceBarMode, ignorePlayerScrollLimits, pathfinderNodes);
         }
         renderPresent();
         sharedFpsLimiter.throttle();
