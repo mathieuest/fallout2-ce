@@ -1380,7 +1380,9 @@ static int gameDbInit()
 
     gameDbLoadModOrder();
 
-    if (compat_access("f2_res.dat", 0) == 0) {
+    if (compat_access("mods/f2_res.dat", 0) == 0) {
+        dbOpen("mods/f2_res.dat", 0, nullptr, 1);
+    } else if (compat_access("f2_res.dat", 0) == 0) {
         dbOpen("f2_res.dat", 0, nullptr, 1);
     }
 
