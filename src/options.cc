@@ -1,7 +1,10 @@
 #include "options.h"
 
+#include <cassert>
+
 #include "art.h"
 #include "color.h"
+#include "config.h"
 #include "cycle.h"
 #include "debug.h"
 #include "draw.h"
@@ -16,6 +19,7 @@
 #include "message.h"
 #include "mouse.h"
 #include "preferences.h"
+#include "settings.h"
 #include "svga.h"
 #include "text_font.h"
 #include "tile.h"
@@ -24,6 +28,13 @@
 namespace fallout {
 
 #define OPTIONS_WINDOW_BUTTONS_COUNT (10)
+#define SCREEN_SETTINGS_WIDTH (640)
+#define SCREEN_SETTINGS_HEIGHT (480)
+
+typedef struct ScreenResolution {
+    int width;
+    int height;
+} ScreenResolution;
 
 typedef enum PauseWindowFrm {
     PAUSE_WINDOW_FRM_BACKGROUND,
@@ -42,7 +53,24 @@ typedef enum OptionsWindowFrm {
 
 static int optionsWindowInit();
 static int optionsWindowFree();
+static void showScreenSettings();
 static void _ShadeScreen(bool a1);
+
+static const ScreenResolution gScreenResolutions[] = {
+    { 1920, 1080 },
+    { 1600, 900 },
+    { 1440, 900 },
+    { 1366, 768 },
+    { 1360, 768 },
+    { 1280, 800 },
+    { 1280, 768 },
+    { 1280, 720 },
+    { 1280, 600 },
+    { 1152, 864 },
+    { 1024, 768 },
+    { 800, 600 },
+    { 640, 480 },
+};
 
 // 0x48FC0C
 static const int gPauseWindowFrmIds[PAUSE_WINDOW_FRM_COUNT] = {
@@ -84,6 +112,253 @@ static int gOptionsWindowOldFont;
 static bool gOptionsWindowIsoWasEnabled;
 
 static FrmImage _optionsFrmImages[OPTIONS_WINDOW_FRM_COUNT];
+
+static bool screenSettingsSupportsScale2x(const ScreenResolution& resolution)
+{
+    return resolution.width >= 1280 && resolution.height >= 960;
+}
+
+static void screenSettingsDrawPanel(unsigned char* buffer, int left, int top, int right, int bottom)
+{
+    bufferDrawRectShadowed(buffer,
+        SCREEN_SETTINGS_WIDTH,
+        left,
+        top,
+        right,
+        bottom,
+        _colorTable[_GNW_wcolor[2]],
+        _colorTable[_GNW_wcolor[1]]);
+}
+
+static void screenSettingsDraw(int window, const ScreenResolution* resolutions, int resolutionCount, int selectedResolution, bool reversed, bool windowed, bool scale2x, bool interfaceBarMode)
+{
+    const bool french = settings.system.language == FRENCH;
+    const int titleColor = _colorTable[18979] | 0x02000000;
+    const int valueColor = _colorTable[992] | 0x02000000;
+    const int disabledColor = _colorTable[14570] | 0x02000000;
+    unsigned char* buffer = windowGetBuffer(window);
+
+    windowFill(window, 0, 0, SCREEN_SETTINGS_WIDTH, SCREEN_SETTINGS_HEIGHT, 256);
+    windowDrawBorder(window);
+    screenSettingsDrawPanel(buffer, 14, 46, 354, 431);
+    screenSettingsDrawPanel(buffer, 365, 46, 625, 431);
+    screenSettingsDrawPanel(buffer, 46, 116, 196, 365);
+    screenSettingsDrawPanel(buffer, 89, 393, 176, 421);
+    screenSettingsDrawPanel(buffer, 211, 393, 298, 421);
+    screenSettingsDrawPanel(buffer, 385, 444, 487, 472);
+    screenSettingsDrawPanel(buffer, 506, 444, 610, 472);
+
+    fontSetCurrent(103);
+    windowDrawText(window, french ? "OPTIONS VIDEO" : "VIDEO OPTIONS", 300, 91, 12, titleColor);
+    fontSetCurrent(101);
+
+    windowDrawText(window, french ? "MODE GRAPHIQUE : 2" : "GRAPHICS MODE: 2", 280, 38, 58, titleColor);
+    windowDrawText(window, scale2x ? "[X] ECHELLE X2" : "[ ] ECHELLE X2", 250, 40, 84, scale2x || screenSettingsSupportsScale2x(resolutions[selectedResolution]) ? titleColor : disabledColor);
+    windowDrawText(window, windowed ? "[ ] PLEIN ECRAN" : "[X] PLEIN ECRAN", 145, 38, 126, titleColor);
+    windowDrawText(window, windowed ? "[X] MODE FENETRE" : "[ ] MODE FENETRE", 145, 202, 126, titleColor);
+
+    for (int row = 0; row < resolutionCount; row++) {
+        int index = reversed ? resolutionCount - row - 1 : row;
+        char resolutionText[32];
+        snprintf(resolutionText,
+            sizeof(resolutionText),
+            "%s%d x %d",
+            index == selectedResolution ? "> " : "  ",
+            resolutions[index].width,
+            resolutions[index].height);
+        windowDrawText(window, resolutionText, 140, 52, 125 + row * 17, valueColor);
+    }
+
+    windowDrawText(window, reversed ? "[X] INVERSER LA LISTE" : "[ ] INVERSER LA LISTE", 250, 69, 372, titleColor);
+    windowDrawText(window, "LARGEUR", 100, 94, 373 + fontGetLineHeight(), titleColor);
+    windowDrawText(window, "HAUTEUR", 100, 216, 373 + fontGetLineHeight(), titleColor);
+
+    char value[16];
+    snprintf(value, sizeof(value), "%d", resolutions[selectedResolution].width);
+    windowDrawText(window, value, 70, 102, 401, valueColor);
+    snprintf(value, sizeof(value), "%d", resolutions[selectedResolution].height);
+    windowDrawText(window, value, 70, 224, 401, valueColor);
+
+    windowDrawText(window, french ? "REGLAGES RPU" : "RPU SETTINGS", 220, 385, 58, titleColor);
+    windowDrawText(window, french ? "BROUILLARD DE GUERRE" : "FOG OF WAR", 220, 385, 88, disabledColor);
+    windowDrawText(window, french ? "Non pris en charge par CE" : "Not supported by CE", 220, 397, 107, disabledColor);
+    windowDrawText(window, french ? "LIMITE DU PATH FINDING" : "PATH FINDING LIMIT", 220, 385, 145, disabledColor);
+    windowDrawText(window, french ? "Non pris en charge par CE" : "Not supported by CE", 220, 397, 164, disabledColor);
+    windowDrawText(window, french ? "COULEURS / FREQ. RAFR." : "COLORS / REFRESH RATE", 220, 385, 202, disabledColor);
+    windowDrawText(window, french ? "Gerees automatiquement" : "Managed automatically", 220, 397, 221, disabledColor);
+    windowDrawText(window, french ? "INTERFACE VISUELLE" : "VISUAL INTERFACE", 220, 385, 269, titleColor);
+    windowDrawText(window,
+        interfaceBarMode
+            ? (french ? "[X] ETENDRE L'INTERFACE" : "[X] EXPAND INTERFACE")
+            : (french ? "[ ] ETENDRE L'INTERFACE" : "[ ] EXPAND INTERFACE"),
+        220,
+        385,
+        298,
+        titleColor);
+    windowDrawText(window,
+        french ? "Redemarrage requis apres validation." : "Restart required after applying.",
+        220,
+        385,
+        348,
+        valueColor);
+
+    windowDrawText(window, french ? "ANNULER" : "CANCEL", 90, 402, 452, titleColor);
+    windowDrawText(window, french ? "VALIDER" : "APPLY", 90, 525, 452, titleColor);
+    windowRefresh(window);
+}
+
+static bool screenSettingsSave(const ScreenResolution& resolution, bool windowed, bool scale2x, bool interfaceBarMode)
+{
+    Config config;
+    if (!configInit(&config)) {
+        return false;
+    }
+
+    configRead(&config, "f2_res.ini", false);
+    bool success = configSetInt(&config, "MAIN", "SCR_WIDTH", resolution.width)
+        && configSetInt(&config, "MAIN", "SCR_HEIGHT", resolution.height)
+        && configSetBool(&config, "MAIN", "WINDOWED", windowed)
+        && configSetInt(&config, "MAIN", "SCALE_2X", scale2x ? 1 : 0)
+        && configSetBool(&config, "IFACE", "IFACE_BAR_MODE", interfaceBarMode)
+        && configWrite(&config, "f2_res.ini", false);
+    configFree(&config);
+
+    return success;
+}
+
+static void showScreenSettings()
+{
+#ifndef NDEBUG
+    assert(screenSettingsSupportsScale2x({ 1280, 960 }));
+    assert(!screenSettingsSupportsScale2x({ 1280, 800 }));
+#endif
+
+    ScreenResolution resolutions[sizeof(gScreenResolutions) / sizeof(gScreenResolutions[0]) + 1];
+    int resolutionCount = sizeof(gScreenResolutions) / sizeof(gScreenResolutions[0]);
+    memcpy(resolutions, gScreenResolutions, sizeof(gScreenResolutions));
+
+    int currentWidth = screenGetWidth();
+    int currentHeight = screenGetHeight();
+    bool windowed = false;
+    bool scale2x = false;
+    bool interfaceBarMode = false;
+
+    Config config;
+    if (configInit(&config)) {
+        if (configRead(&config, "f2_res.ini", false)) {
+            configGetInt(&config, "MAIN", "SCR_WIDTH", &currentWidth);
+            configGetInt(&config, "MAIN", "SCR_HEIGHT", &currentHeight);
+            configGetBool(&config, "MAIN", "WINDOWED", &windowed);
+            configGetBool(&config, "MAIN", "SCALE_2X", &scale2x);
+            configGetBool(&config, "IFACE", "IFACE_BAR_MODE", &interfaceBarMode);
+        }
+        configFree(&config);
+    }
+
+    int selectedResolution = -1;
+    for (int index = 0; index < resolutionCount; index++) {
+        if (resolutions[index].width == currentWidth && resolutions[index].height == currentHeight) {
+            selectedResolution = index;
+            break;
+        }
+    }
+
+    if (selectedResolution == -1) {
+        selectedResolution = resolutionCount;
+        resolutions[resolutionCount++] = { currentWidth, currentHeight };
+    }
+    if (!screenSettingsSupportsScale2x(resolutions[selectedResolution])) {
+        scale2x = false;
+    }
+
+    int window = windowCreate((screenGetWidth() - SCREEN_SETTINGS_WIDTH) / 2,
+        (screenGetHeight() - SCREEN_SETTINGS_HEIGHT) / 2,
+        SCREEN_SETTINGS_WIDTH,
+        SCREEN_SETTINGS_HEIGHT,
+        256,
+        WINDOW_MODAL | WINDOW_DONT_MOVE_TOP);
+    if (window == -1) {
+        return;
+    }
+
+    for (int row = 0; row < resolutionCount; row++) {
+        buttonCreate(window, 47, 122 + row * 17, 148, 17, -1, -1, -1, 600 + row, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    }
+    buttonCreate(window, 38, 80, 170, 24, -1, -1, -1, 622, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 35, 121, 305, 26, -1, -1, -1, 621, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 66, 367, 225, 24, -1, -1, -1, 620, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 382, 291, 225, 28, -1, -1, -1, 623, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    int cancelButton = buttonCreate(window, 385, 444, 103, 29, -1, -1, -1, 630, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    int applyButton = buttonCreate(window, 506, 444, 105, 29, -1, -1, -1, 631, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    if (cancelButton != -1) {
+        buttonSetCallbacks(cancelButton, _gsound_red_butt_press, _gsound_red_butt_release);
+    }
+    if (applyButton != -1) {
+        buttonSetCallbacks(applyButton, _gsound_red_butt_press, _gsound_red_butt_release);
+    }
+
+    int oldFont = fontGetCurrent();
+    bool reversed = false;
+    bool done = false;
+    screenSettingsDraw(window, resolutions, resolutionCount, selectedResolution, reversed, windowed, scale2x, interfaceBarMode);
+
+    while (!done && _game_user_wants_to_quit == 0) {
+        sharedFpsLimiter.mark();
+        int keyCode = inputGetInput();
+
+        if (keyCode >= 600 && keyCode < 600 + resolutionCount) {
+            int row = keyCode - 600;
+            selectedResolution = reversed ? resolutionCount - row - 1 : row;
+            if (!screenSettingsSupportsScale2x(resolutions[selectedResolution])) {
+                scale2x = false;
+            }
+        } else {
+            switch (keyCode) {
+            case KEY_ESCAPE:
+            case 630:
+                done = true;
+                break;
+            case 620:
+                reversed = !reversed;
+                break;
+            case 621:
+                windowed = !windowed;
+                break;
+            case 622:
+                if (screenSettingsSupportsScale2x(resolutions[selectedResolution])) {
+                    scale2x = !scale2x;
+                }
+                break;
+            case 623:
+                interfaceBarMode = !interfaceBarMode;
+                break;
+            case KEY_RETURN:
+            case 631:
+                if (screenSettingsSave(resolutions[selectedResolution], windowed, scale2x, interfaceBarMode)) {
+                    showMesageBox(settings.system.language == FRENCH
+                            ? "Reglages enregistres. Redemarrez le jeu pour les appliquer."
+                            : "Settings saved. Restart the game to apply them.");
+                    done = true;
+                } else {
+                    showMesageBox(settings.system.language == FRENCH
+                            ? "Impossible d'ecrire f2_res.ini."
+                            : "Unable to write f2_res.ini.");
+                }
+                break;
+            }
+        }
+
+        if (!done) {
+            screenSettingsDraw(window, resolutions, resolutionCount, selectedResolution, reversed, windowed, scale2x, interfaceBarMode);
+        }
+        renderPresent();
+        sharedFpsLimiter.throttle();
+    }
+
+    fontSetCurrent(oldFont);
+    windowDestroy(window);
+    windowRefresh(gOptionsWindow);
+}
 
 // 0x48FC50
 int showOptions()
@@ -134,6 +409,11 @@ int showOptions()
             case 502:
                 // PREFERENCES
                 doPreferences(false);
+                break;
+            case KEY_UPPERCASE_V:
+            case KEY_LOWERCASE_V:
+            case 505:
+                showScreenSettings();
                 break;
             case KEY_PLUS:
             case KEY_EQUAL:
@@ -216,11 +496,12 @@ static int optionsWindowInit()
         memcpy(_opbtns[index], _optionsFrmImages[cycle + 1].getData(), _optionsFrmImages[OPTIONS_WINDOW_FRM_BUTTON_ON].getWidth() * _optionsFrmImages[OPTIONS_WINDOW_FRM_BUTTON_ON].getHeight());
     }
 
-    int optionsWindowX = (screenGetWidth() - _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getWidth()) / 2;
+    int optionsWindowWidth = _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getWidth() + 170;
+    int optionsWindowX = (screenGetWidth() - optionsWindowWidth) / 2;
     int optionsWindowY = (screenGetHeight() - _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getHeight()) / 2 - 60;
     gOptionsWindow = windowCreate(optionsWindowX,
         optionsWindowY,
-        _optionsFrmImages[0].getWidth(),
+        optionsWindowWidth,
         _optionsFrmImages[0].getHeight(),
         256,
         WINDOW_MODAL | WINDOW_DONT_MOVE_TOP);
@@ -249,9 +530,42 @@ static int optionsWindowInit()
     gameMouseSetCursor(MOUSE_CURSOR_ARROW);
 
     gOptionsWindowBuffer = windowGetBuffer(gOptionsWindow);
-    memcpy(gOptionsWindowBuffer, _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getData(), _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getWidth() * _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getHeight());
+    blitBufferToBuffer(_optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getData(),
+        _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getWidth(),
+        _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getHeight(),
+        _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getWidth(),
+        gOptionsWindowBuffer,
+        optionsWindowWidth);
 
     fontSetCurrent(103);
+
+    int videoPanelX = _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getWidth() + 8;
+    bufferDrawRectShadowed(gOptionsWindowBuffer,
+        optionsWindowWidth,
+        videoPanelX,
+        8,
+        optionsWindowWidth - 9,
+        _optionsFrmImages[OPTIONS_WINDOW_FRM_BACKGROUND].getHeight() - 9,
+        _colorTable[_GNW_wcolor[2]],
+        _colorTable[_GNW_wcolor[1]]);
+    windowDrawText(gOptionsWindow,
+        settings.system.language == FRENCH ? "OPTIONS VIDEO" : "VIDEO OPTIONS",
+        145,
+        videoPanelX + 10,
+        18,
+        _colorTable[18979] | 0x02000000);
+    int videoButton = _win_register_text_button(gOptionsWindow,
+        videoPanelX + 17,
+        50,
+        -1,
+        -1,
+        -1,
+        505,
+        settings.system.language == FRENCH ? "REGLER L'ECRAN" : "SCREEN SETTINGS",
+        0);
+    if (videoButton != -1) {
+        buttonSetCallbacks(videoButton, _gsound_lrg_butt_press, _gsound_lrg_butt_release);
+    }
 
     int textY = (_optionsFrmImages[OPTIONS_WINDOW_FRM_BUTTON_ON].getHeight() - fontGetLineHeight()) / 2 + 1;
     int buttonY = 17;
