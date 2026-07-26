@@ -24,6 +24,7 @@
 #include "map.h"
 #include "mouse.h"
 #include "object.h"
+#include "options.h"
 #include "palette.h"
 #include "platform_compat.h"
 #include "preferences.h"
@@ -193,7 +194,16 @@ int falloutMain(int argc, char** argv)
                 break;
             case MAIN_MENU_OPTIONS:
                 mainMenuWindowHide(true);
-                doPreferences(true);
+                mouseShowCursor();
+                switch (showMainOptionsMenu()) {
+                case 1:
+                    doPreferences(true);
+                    break;
+                case 2:
+                    showScreenSettings();
+                    break;
+                }
+                mouseHideCursor();
                 break;
             case MAIN_MENU_CREDITS:
                 mainMenuWindowHide(true);

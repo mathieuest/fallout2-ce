@@ -117,35 +117,57 @@ static bool screenSettingsSupportsScale2x(const ScreenResolution& resolution)
     return resolution.width >= 1280 && resolution.height >= 960;
 }
 
-static void screenSettingsDrawPanel(unsigned char* buffer, int left, int top, int right, int bottom)
+static void drawMetalBackground(int window, int width, int height, unsigned char* source)
+{
+    if (source == nullptr) {
+        windowFill(window, 0, 0, width, height, _colorTable[10570]);
+        return;
+    }
+
+    unsigned char* destination = windowGetBuffer(window);
+    for (int y = 0; y < height; y += 32) {
+        for (int x = 0; x < width; x += 32) {
+            int tileWidth = x + 32 <= width ? 32 : width - x;
+            int tileHeight = y + 32 <= height ? 32 : height - y;
+            blitBufferToBuffer(source + 20 * 640 + 600,
+                tileWidth,
+                tileHeight,
+                640,
+                destination + y * width + x,
+                width);
+        }
+    }
+}
+
+static void drawMetalPanel(unsigned char* buffer, int pitch, int left, int top, int right, int bottom)
 {
     bufferDrawRectShadowed(buffer,
-        SCREEN_SETTINGS_WIDTH,
+        pitch,
         left,
         top,
         right,
         bottom,
-        _colorTable[_GNW_wcolor[2]],
-        _colorTable[_GNW_wcolor[1]]);
+        _colorTable[18917],
+        _colorTable[4228]);
 }
 
-static void screenSettingsDraw(int window, const ScreenResolution* resolutions, int resolutionCount, int selectedResolution, bool reversed, bool windowed, bool scale2x, bool interfaceBarMode)
+static void screenSettingsDraw(int window, unsigned char* background, const ScreenResolution* resolutions, int resolutionCount, int selectedResolution, bool reversed, bool windowed, bool scale2x, bool interfaceBarMode)
 {
     const bool french = settings.system.language == FRENCH;
     const int titleColor = _colorTable[18979] | 0x02000000;
     const int valueColor = _colorTable[992] | 0x02000000;
-    const int disabledColor = _colorTable[14570] | 0x02000000;
+    const int disabledColor = _colorTable[31744] | 0x02000000;
     unsigned char* buffer = windowGetBuffer(window);
 
-    windowFill(window, 0, 0, SCREEN_SETTINGS_WIDTH, SCREEN_SETTINGS_HEIGHT, 256);
+    drawMetalBackground(window, SCREEN_SETTINGS_WIDTH, SCREEN_SETTINGS_HEIGHT, background);
     windowDrawBorder(window);
-    screenSettingsDrawPanel(buffer, 14, 46, 354, 431);
-    screenSettingsDrawPanel(buffer, 365, 46, 625, 431);
-    screenSettingsDrawPanel(buffer, 46, 116, 196, 365);
-    screenSettingsDrawPanel(buffer, 89, 393, 176, 421);
-    screenSettingsDrawPanel(buffer, 211, 393, 298, 421);
-    screenSettingsDrawPanel(buffer, 385, 444, 487, 472);
-    screenSettingsDrawPanel(buffer, 506, 444, 610, 472);
+    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 14, 46, 354, 431);
+    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 365, 46, 625, 431);
+    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 46, 136, 196, 371);
+    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 89, 393, 176, 421);
+    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 211, 393, 298, 421);
+    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 385, 444, 487, 472);
+    drawMetalPanel(buffer, SCREEN_SETTINGS_WIDTH, 506, 444, 610, 472);
 
     fontSetCurrent(103);
     windowDrawText(window, french ? "OPTIONS VIDEO" : "VIDEO OPTIONS", 300, 91, 12, titleColor);
@@ -153,8 +175,8 @@ static void screenSettingsDraw(int window, const ScreenResolution* resolutions, 
 
     windowDrawText(window, french ? "MODE GRAPHIQUE : 2" : "GRAPHICS MODE: 2", 280, 38, 58, titleColor);
     windowDrawText(window, scale2x ? "[X] ECHELLE X2" : "[ ] ECHELLE X2", 250, 40, 84, scale2x || screenSettingsSupportsScale2x(resolutions[selectedResolution]) ? titleColor : disabledColor);
-    windowDrawText(window, windowed ? "[ ] PLEIN ECRAN" : "[X] PLEIN ECRAN", 145, 38, 126, titleColor);
-    windowDrawText(window, windowed ? "[X] MODE FENETRE" : "[ ] MODE FENETRE", 145, 202, 126, titleColor);
+    windowDrawText(window, windowed ? "[ ] PLEIN ECRAN" : "[X] PLEIN ECRAN", 145, 38, 106, titleColor);
+    windowDrawText(window, windowed ? "[X] MODE FENETRE" : "[ ] MODE FENETRE", 145, 202, 106, titleColor);
 
     for (int row = 0; row < resolutionCount; row++) {
         int index = reversed ? resolutionCount - row - 1 : row;
@@ -165,7 +187,7 @@ static void screenSettingsDraw(int window, const ScreenResolution* resolutions, 
             index == selectedResolution ? "> " : "  ",
             resolutions[index].width,
             resolutions[index].height);
-        windowDrawText(window, resolutionText, 140, 52, 125 + row * 17, valueColor);
+        windowDrawText(window, resolutionText, 140, 52, 145 + row * 15, valueColor);
     }
 
     windowDrawText(window, reversed ? "[X] INVERSER LA LISTE" : "[ ] INVERSER LA LISTE", 250, 69, 372, titleColor);
@@ -194,12 +216,8 @@ static void screenSettingsDraw(int window, const ScreenResolution* resolutions, 
         385,
         298,
         titleColor);
-    windowDrawText(window,
-        french ? "Redemarrage requis apres validation." : "Restart required after applying.",
-        220,
-        385,
-        348,
-        valueColor);
+    windowDrawText(window, french ? "REDEMARRAGE REQUIS" : "RESTART REQUIRED", 220, 385, 348, valueColor);
+    windowDrawText(window, french ? "APRES VALIDATION" : "AFTER APPLYING", 220, 397, 367, valueColor);
 
     windowDrawText(window, french ? "ANNULER" : "CANCEL", 90, 402, 452, titleColor);
     windowDrawText(window, french ? "VALIDER" : "APPLY", 90, 525, 452, titleColor);
@@ -223,6 +241,76 @@ static bool screenSettingsSave(const ScreenResolution& resolution, bool windowed
     configFree(&config);
 
     return success;
+}
+
+int showMainOptionsMenu()
+{
+    FrmImage backgroundImage;
+    int backgroundFid = buildFid(OBJ_TYPE_INTERFACE, 240, 0, 0, 0);
+    unsigned char* background = backgroundImage.lock(backgroundFid)
+        ? backgroundImage.getData()
+        : nullptr;
+
+    constexpr int width = 360;
+    constexpr int height = 190;
+    int window = windowCreate((screenGetWidth() - width) / 2,
+        (screenGetHeight() - height) / 2,
+        width,
+        height,
+        _colorTable[10570],
+        WINDOW_MODAL | WINDOW_DONT_MOVE_TOP);
+    if (window == -1) {
+        backgroundImage.unlock();
+        return 0;
+    }
+
+    drawMetalBackground(window, width, height, background);
+    windowDrawBorder(window);
+    unsigned char* buffer = windowGetBuffer(window);
+    drawMetalPanel(buffer, width, 24, 48, 335, 96);
+    drawMetalPanel(buffer, width, 24, 112, 335, 160);
+
+    int oldFont = fontGetCurrent();
+    const int titleColor = _colorTable[18979] | 0x02000000;
+    fontSetCurrent(103);
+    windowDrawText(window, "OPTIONS", 180, 140, 15, titleColor);
+    windowDrawText(window,
+        settings.system.language == FRENCH ? "PREFERENCES" : "PREFERENCES",
+        260,
+        67,
+        65,
+        titleColor);
+    windowDrawText(window,
+        settings.system.language == FRENCH ? "PREFERENCES VIDEO" : "VIDEO PREFERENCES",
+        280,
+        55,
+        129,
+        titleColor);
+
+    buttonCreate(window, 24, 48, 312, 49, -1, -1, -1, 700, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 24, 112, 312, 49, -1, -1, -1, 701, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    windowRefresh(window);
+
+    int result = 0;
+    while (result == 0 && _game_user_wants_to_quit == 0) {
+        sharedFpsLimiter.mark();
+        int keyCode = inputGetInput();
+        if (keyCode == 700) {
+            result = 1;
+        } else if (keyCode == 701) {
+            result = 2;
+        } else if (keyCode == KEY_ESCAPE) {
+            result = -1;
+        }
+        renderPresent();
+        sharedFpsLimiter.throttle();
+    }
+
+    fontSetCurrent(oldFont);
+    windowDestroy(window);
+    backgroundImage.unlock();
+
+    return result > 0 ? result : 0;
 }
 
 void showScreenSettings()
@@ -270,21 +358,28 @@ void showScreenSettings()
         scale2x = false;
     }
 
+    FrmImage backgroundImage;
+    int backgroundFid = buildFid(OBJ_TYPE_INTERFACE, 240, 0, 0, 0);
+    unsigned char* background = backgroundImage.lock(backgroundFid)
+        ? backgroundImage.getData()
+        : nullptr;
+
     int window = windowCreate((screenGetWidth() - SCREEN_SETTINGS_WIDTH) / 2,
         (screenGetHeight() - SCREEN_SETTINGS_HEIGHT) / 2,
         SCREEN_SETTINGS_WIDTH,
         SCREEN_SETTINGS_HEIGHT,
-        256,
+        _colorTable[10570],
         WINDOW_MODAL | WINDOW_DONT_MOVE_TOP);
     if (window == -1) {
+        backgroundImage.unlock();
         return;
     }
 
     for (int row = 0; row < resolutionCount; row++) {
-        buttonCreate(window, 47, 122 + row * 17, 148, 17, -1, -1, -1, 600 + row, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+        buttonCreate(window, 47, 142 + row * 15, 148, 15, -1, -1, -1, 600 + row, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     }
     buttonCreate(window, 38, 80, 170, 24, -1, -1, -1, 622, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
-    buttonCreate(window, 35, 121, 305, 26, -1, -1, -1, 621, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+    buttonCreate(window, 35, 101, 305, 26, -1, -1, -1, 621, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 66, 367, 225, 24, -1, -1, -1, 620, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     buttonCreate(window, 382, 291, 225, 28, -1, -1, -1, 623, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
     int cancelButton = buttonCreate(window, 385, 444, 103, 29, -1, -1, -1, 630, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
@@ -299,7 +394,7 @@ void showScreenSettings()
     int oldFont = fontGetCurrent();
     bool reversed = false;
     bool done = false;
-    screenSettingsDraw(window, resolutions, resolutionCount, selectedResolution, reversed, windowed, scale2x, interfaceBarMode);
+    screenSettingsDraw(window, background, resolutions, resolutionCount, selectedResolution, reversed, windowed, scale2x, interfaceBarMode);
 
     while (!done && _game_user_wants_to_quit == 0) {
         sharedFpsLimiter.mark();
@@ -348,7 +443,7 @@ void showScreenSettings()
         }
 
         if (!done) {
-            screenSettingsDraw(window, resolutions, resolutionCount, selectedResolution, reversed, windowed, scale2x, interfaceBarMode);
+            screenSettingsDraw(window, background, resolutions, resolutionCount, selectedResolution, reversed, windowed, scale2x, interfaceBarMode);
         }
         renderPresent();
         sharedFpsLimiter.throttle();
@@ -356,6 +451,7 @@ void showScreenSettings()
 
     fontSetCurrent(oldFont);
     windowDestroy(window);
+    backgroundImage.unlock();
 }
 
 // 0x48FC50

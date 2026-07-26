@@ -1170,19 +1170,6 @@ static int preferencesWindowInit()
         buttonSetCallbacks(btn, _gsound_red_butt_press, _gsound_red_butt_release);
     }
 
-    btn = _win_register_text_button(gPreferencesWindow,
-        480,
-        8,
-        -1,
-        -1,
-        -1,
-        529,
-        settings.system.language == FRENCH ? "OPTIONS VIDEO" : "VIDEO OPTIONS",
-        0);
-    if (btn != -1) {
-        buttonSetCallbacks(btn, _gsound_lrg_butt_press, _gsound_lrg_butt_release);
-    }
-
     fontSetCurrent(101);
 
     windowRefresh(gPreferencesWindow);
@@ -1265,10 +1252,6 @@ int doPreferences(bool animated)
             break;
         case 527:
             preferencesSetDefaults(true);
-            break;
-        case 529:
-            showScreenSettings();
-            windowRefresh(gPreferencesWindow);
             break;
         default:
             if (eventCode == KEY_ESCAPE || eventCode == 528 || _game_user_wants_to_quit != 0) {
