@@ -94,6 +94,7 @@ static bool gTileScrollBlockingEnabled = true;
 static bool gTileScrollLimitingEnabled = true;
 
 static bool gTileIgnorePlayerScrollLimits = false;
+static bool gTileIgnoreMapEdges = false;
 static bool gTileFogOfWarEnabled = false;
 static int gTileFogLightLevel = 0;
 
@@ -342,6 +343,7 @@ int tileInit(TileData** a1, int squareGridWidth, int squareGridHeight, int hexGr
     if (configInit(&resolutionConfig)) {
         if (configRead(&resolutionConfig, "f2_res.ini", false)) {
             configGetBool(&resolutionConfig, "MAPS", "IGNORE_PLAYER_SCROLL_LIMITS", &gTileIgnorePlayerScrollLimits);
+            configGetBool(&resolutionConfig, "MAPS", "IGNORE_MAP_EDGES", &gTileIgnoreMapEdges);
             configGetBool(&resolutionConfig, "MAPS", "FOG_OF_WAR", &gTileFogOfWarEnabled);
             configGetInt(&resolutionConfig, "MAPS", "FOG_LIGHT_LEVEL", &gTileFogLightLevel);
         }
@@ -670,7 +672,7 @@ int tileSetCenter(int tile, int flags)
             }
         }
 
-        if (gTileScrollBlockingEnabled) {
+        if (gTileScrollBlockingEnabled && !gTileIgnoreMapEdges) {
             if (_obj_scroll_blocking_at(tile, gElevation) == 0) {
                 return -1;
             }
