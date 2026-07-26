@@ -13,6 +13,9 @@ on:
 env:
   RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
+permissions:
+  contents: write
+
 defaults:
   run:
     shell: bash
@@ -155,7 +158,11 @@ jobs:
           cmake \
             -B build \
             -D CMAKE_BUILD_TYPE=RelWithDebInfo \
-            -D CMAKE_TOOLCHAIN_FILE=cmake/toolchain/Linux32.cmake \
+            -D FALLOUT_VENDORED=OFF \
+            -D CMAKE_C_FLAGS=-m32 \
+            -D CMAKE_CXX_FLAGS=-m32 \
+            -D CMAKE_SYSTEM_NAME=Linux \
+            -D CMAKE_SYSTEM_PROCESSOR=i386 \
             # EOL
 
       - name: Configure (x64)
