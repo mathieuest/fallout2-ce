@@ -855,7 +855,12 @@ static void opFetch(Program* program)
 {
     int addr = programStackPopInteger(program);
 
-    ProgramValue value = program->stackValues->at(program->framePointer + addr);
+    int pos = program->framePointer + addr;
+    if (pos < 0 || pos >= program->stackValues->size()) {
+        programFatalError("Invalid local variable offset %d (frame %d, stack %zu)", addr, program->framePointer, program->stackValues->size());
+    }
+
+    ProgramValue value = program->stackValues->at(pos);
     programStackPushValue(program, value);
 }
 
